@@ -275,6 +275,7 @@ export class PreviewDock {
 
     const canTrim = Boolean(selectedItem.duration && selectedItem.duration > 0.15 && (selectedItem.kind === "audio" || selectedItem.kind === "video"));
     this.els.scrubberEl.classList.toggle("can-trim", canTrim);
+    this.els.scrubberEl.classList.toggle("has-trim", hasTrim);
     this.els.scrubberEl.classList.toggle("has-waveform", Boolean(peaks && peaks.length > 0));
 
     this.updateTrimHandles();
