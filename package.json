@@ -15,6 +15,7 @@
     "audio-preview",
     "open-source"
   ],
+  "homepage": "https://assetdeck.vercel.app",
   "repository": {
     "type": "git",
     "url": "https://github.com/saim-x/asset-deck.git"
