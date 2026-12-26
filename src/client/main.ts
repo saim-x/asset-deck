@@ -101,6 +101,9 @@ import { svgFolder } from "./ui/icons";
     durationFilter: $<HTMLSelectElement>("durationFilter"),
     starredFilterBtn: $("starredFilterBtn"),
     sortSelect: $<HTMLSelectElement>("sortSelect"),
+    filterPopoverBtn: $("filterPopoverBtn"),
+    filterPopover: $("filterPopover"),
+    filterDot: $("filterDot"),
     hoverModeBtn: $("hoverModeBtn"),
     hoverAudioBtn: $("hoverAudioBtn"),
     nestedToggle: $("nestedToggle"),
@@ -638,7 +641,7 @@ import { svgFolder } from "./ui/icons";
     for (let i = 0; i < allItems.length; i++) exts.add(allItems[i]!.ext);
     const sorted = Array.from(exts).sort();
     const cur = state.extFilter;
-    els.extFilter.innerHTML = '<option value="all">Format</option>';
+    els.extFilter.innerHTML = '<option value="all">Any</option>';
     for (let i = 0; i < sorted.length; i++) {
       const ext = sorted[i]!;
       const opt = document.createElement("option");
@@ -1394,6 +1397,35 @@ import { svgFolder } from "./ui/icons";
     ctxTargetKey = "";
   }
 
+  function closeFilterPopover(): void {
+    els.filterPopover.hidden = true;
+    els.filterPopoverBtn.classList.remove("active");
+  }
+
+  function toggleFilterPopover(): void {
+    if (!els.filterPopover.hidden) {
+      closeFilterPopover();
+      return;
+    }
+    const rect = els.filterPopoverBtn.getBoundingClientRect();
+    els.filterPopover.hidden = false;
+    els.filterPopoverBtn.classList.add("active");
+    const popW = els.filterPopover.offsetWidth || 224;
+    const left = Math.max(8, Math.min(rect.right - popW, window.innerWidth - popW - 8));
+    const top = Math.min(rect.bottom + 6, window.innerHeight - (els.filterPopover.offsetHeight || 220) - 8);
+    els.filterPopover.style.left = left + "px";
+    els.filterPopover.style.top = Math.max(8, top) + "px";
+  }
+
+  function updateFilterIndicator(): void {
+    const hasFilter =
+      state.extFilter !== "all" ||
+      state.durationFilter !== "all" ||
+      state.starredOnly ||
+      state.includeNested;
+    els.filterDot.hidden = !hasFilter;
+  }
+
   // --- UI Helpers ---
   function setViewMode(view: ViewMode): void {
     state.view = view;
@@ -1420,21 +1452,26 @@ import { svgFolder } from "./ui/icons";
   function applyUiState(): void {
     document.documentElement.style.setProperty("--card-size", state.cardSize + "px");
     els.sizeSlider.value = String(state.cardSize);
+    els.sizeSlider.hidden = state.view === "list";
     els.sortSelect.value = state.sort;
     els.durationFilter.value = state.durationFilter;
     els.starredFilterBtn.classList.toggle("active", state.starredOnly);
+    els.starredFilterBtn.textContent = state.starredOnly ? "On" : "Off";
     els.nestedToggle.classList.toggle("active", state.includeNested);
+    els.nestedToggle.textContent = state.includeNested ? "On" : "Off";
 
     const hm = state.settings.hoverMode;
-    els.hoverModeBtn.textContent = hm === "scrub" ? "Scrub" : hm === "loop" ? "Loop" : "Hover off";
+    els.hoverModeBtn.textContent = hm === "scrub" ? "Scrub" : hm === "loop" ? "Loop" : "Off";
     els.hoverModeBtn.classList.toggle("active", hm !== "off");
 
     els.hoverAudioBtn.classList.toggle("active", state.settings.hoverVideoAudio);
+    els.hoverAudioBtn.textContent = state.settings.hoverVideoAudio ? "On" : "Off";
 
-    els.viewModes.querySelectorAll<HTMLElement>(".seg-btn").forEach((b) => {
+    els.viewModes.querySelectorAll<HTMLElement>(".view-icon-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.view === state.view);
     });
 
+    updateFilterIndicator();
     els.paletteKbd.textContent = isMacPlatform() ? "⌘K" : "Ctrl K";
     virtualList.setLayout(state.view, state.cardSize);
   }
@@ -1580,19 +1617,26 @@ import { svgFolder } from "./ui/icons";
       });
     });
 
+    els.filterPopoverBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleFilterPopover();
+    });
+
     els.extFilter.addEventListener("change", () => {
       state.extFilter = els.extFilter.value;
+      updateFilterIndicator();
       applyFilters(true);
     });
 
     els.durationFilter.addEventListener("change", () => {
       state.durationFilter = els.durationFilter.value as DurationBucket;
+      updateFilterIndicator();
       applyFilters(true);
     });
 
     els.starredFilterBtn.addEventListener("click", () => {
       state.starredOnly = !state.starredOnly;
-      els.starredFilterBtn.classList.toggle("active", state.starredOnly);
+      applyUiState();
       applyFilters(true);
     });
 
@@ -1610,7 +1654,7 @@ import { svgFolder } from "./ui/icons";
 
     els.nestedToggle.addEventListener("click", () => {
       state.includeNested = !state.includeNested;
-      els.nestedToggle.classList.toggle("active", state.includeNested);
+      applyUiState();
       scheduleSaveState();
       applyFilters(true);
     });
@@ -1621,7 +1665,7 @@ import { svgFolder } from "./ui/icons";
       scheduleSaveState();
     });
 
-    els.viewModes.querySelectorAll<HTMLElement>(".seg-btn").forEach((btn) => {
+    els.viewModes.querySelectorAll<HTMLElement>(".view-icon-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const v = btn.dataset.view as ViewMode;
         if (v) setViewMode(v);
@@ -1671,8 +1715,16 @@ import { svgFolder } from "./ui/icons";
     });
 
     document.addEventListener("click", (e) => {
-      if (!els.ctxMenu.hidden && !(e.target as HTMLElement).closest("#ctxMenu")) {
+      const target = e.target as HTMLElement;
+      if (!els.ctxMenu.hidden && !target.closest("#ctxMenu")) {
         closeContextMenu();
+      }
+      if (
+        !els.filterPopover.hidden &&
+        !target.closest("#filterPopover") &&
+        !target.closest("#filterPopoverBtn")
+      ) {
+        closeFilterPopover();
       }
     });
 
@@ -1685,6 +1737,7 @@ import { svgFolder } from "./ui/icons";
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         closeContextMenu();
+        closeFilterPopover();
         settingsModal.close();
         palette.toggle();
         return;
@@ -1717,6 +1770,10 @@ import { svgFolder } from "./ui/icons";
         }
         if (!els.quickDialogOverlay.hidden) {
           els.quickDialogOverlay.hidden = true;
+          return;
+        }
+        if (!els.filterPopover.hidden) {
+          closeFilterPopover();
           return;
         }
         closeContextMenu();
