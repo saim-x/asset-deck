@@ -1,7 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractPeaksFromChannelData } from "../../src/client/core/waveform";
-import { encodeAudioBufferToWav } from "../../src/client/core/audioEngine";
+import {
+  extractPeaksFromAudioBuffer,
+  extractPeaksFromChannelData
+} from "../../src/client/core/waveform";
+import {
+  encodeAudioBufferToWav,
+  estimateAudioBufferBytes,
+  MAX_WEBAUDIO_COMPRESSED_BYTES,
+  MAX_WEBAUDIO_UNCOMPRESSED_BYTES,
+  shouldUseWebAudioDecode
+} from "../../src/client/core/audioEngine";
 
 test("extracts normalized 0..255 peaks with transient accuracy", () => {
   const silent = new Float32Array(1024);
@@ -56,4 +65,52 @@ test("encodes valid 16-bit PCM RIFF/WAVE binary payload", () => {
   // Verify first stereo sample frame (~+16384, ~-16384)
   assert.ok(Math.abs(view.getInt16(44, true) - 16384) <= 2);
   assert.ok(Math.abs(view.getInt16(46, true) + 16384) <= 2);
+});
+
+test("extractPeaksFromAudioBuffer averages stereo channels accurately without buffer copy", () => {
+  const frames = 3200;
+  const ch0 = new Float32Array(frames);
+  const ch1 = new Float32Array(frames);
+  // Put loud left-only transient in bucket 4 (samples 400..499) and full stereo in bucket 16
+  for (let i = 400; i < 500; i++) ch0[i] = 0.8;
+  for (let i = 1600; i < 1700; i++) {
+    ch0[i] = 0.8;
+    ch1[i] = 0.8;
+  }
+
+  const fakeBuf = {
+    numberOfChannels: 2,
+    length: frames,
+    getChannelData: (c: number) => (c === 0 ? ch0 : ch1)
+  } as unknown as AudioBuffer;
+
+  const peaks = extractPeaksFromAudioBuffer(fakeBuf, 32);
+  assert.equal(peaks.length, 32);
+  assert.equal(peaks[16], 255);
+  assert.ok(peaks[4]! >= 120 && peaks[4]! <= 135); // half amplitude of stereo full-scale
+  assert.equal(peaks[0], 0);
+});
+
+test("shouldUseWebAudioDecode routes oversized compressed and uncompressed audio to streaming fallback", () => {
+  // Small SFX and music clips stay on Web Audio (instant pitch/reverse/trim)
+  assert.equal(shouldUseWebAudioDecode({ ext: ".mp3", size: 500 * 1024 }), true);
+  assert.equal(shouldUseWebAudioDecode({ ext: ".mp3", size: MAX_WEBAUDIO_COMPRESSED_BYTES }), true);
+  assert.equal(shouldUseWebAudioDecode({ ext: ".wav", size: MAX_WEBAUDIO_UNCOMPRESSED_BYTES }), true);
+  assert.equal(shouldUseWebAudioDecode({ ext: ".aiff", size: 15 * 1024 * 1024 }), true);
+
+  // Large compressed tracks (e.g. 41 MB extended OST or 1 GB 10-hour MP3) must NEVER decode to multi-GB PCM
+  assert.equal(shouldUseWebAudioDecode({ ext: ".mp3", size: MAX_WEBAUDIO_COMPRESSED_BYTES + 1 }), false);
+  assert.equal(shouldUseWebAudioDecode({ ext: ".mp3", size: 41 * 1024 * 1024 }), false);
+  assert.equal(shouldUseWebAudioDecode({ ext: ".mp3", size: 1024 * 1024 * 1024 }), false);
+  assert.equal(shouldUseWebAudioDecode({ ext: ".ogg", size: 12 * 1024 * 1024 }), false);
+  assert.equal(shouldUseWebAudioDecode({ ext: ".wav", size: MAX_WEBAUDIO_UNCOMPRESSED_BYTES + 1 }), false);
+  assert.equal(shouldUseWebAudioDecode({ ext: ".mp3", size: 0 }), false);
+});
+
+test("estimateAudioBufferBytes computes exact 32-bit float PCM footprint", () => {
+  const bytes = estimateAudioBufferBytes({
+    numberOfChannels: 2,
+    length: 48000 * 10 // 10 seconds stereo @ 48 kHz
+  });
+  assert.equal(bytes, 48000 * 10 * 2 * 4);
 });
