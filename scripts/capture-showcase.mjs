@@ -28,6 +28,24 @@ function getArg(flag) {
 
 const STATE_PATH = getArg("--state");
 const DISPLAY_DATA_DIR = getArg("--display-data-dir");
+const RENAME_ARG = getArg("--rename");
+
+// Optional CLI label remapping (--rename "OldName=NewName,Old2=New2") for clean showcase captures
+// without ever modifying the user's real folders on disk.
+const RENAME_MAP = new Map();
+if (RENAME_ARG) {
+  for (const pair of RENAME_ARG.split(",")) {
+    const eq = pair.indexOf("=");
+    if (eq <= 0) continue;
+    const from = pair.slice(0, eq).trim().toLowerCase();
+    const to = pair.slice(eq + 1).trim();
+    if (from && to) RENAME_MAP.set(from, to);
+  }
+}
+
+function mapDisplaySegment(seg) {
+  return RENAME_MAP.get(seg.toLowerCase()) || seg;
+}
 
 if (!STATE_PATH || !fs.existsSync(STATE_PATH)) {
   console.error("Usage: node scripts/capture-showcase.mjs --state <path-to-state.json> [--display-data-dir <label>]");
@@ -410,23 +428,39 @@ function registerMediaFile(diskPath) {
 }
 
 // Prepare sanitized display payload for the browser (zero real filesystem paths leaked into DOM tooltips)
-const sanitizedFolders = folderMeta.map((fm) => `/library/${fm.name}`);
+const sanitizedFolders = folderMeta.map((fm) => `/library/${mapDisplaySegment(fm.name)}`);
 const sanitizedMeta = folderMeta.map((fm, idx) => ({
   ...fm,
+  name: mapDisplaySegment(fm.name),
   root: sanitizedFolders[idx]
 }));
+
+function mapDirRel(dirRel) {
+  if (!dirRel) return "";
+  return dirRel.split("/").map(mapDisplaySegment).join("/");
+}
 
 function buildClientItems(baseUrl) {
   return items.map((it) => {
     const posterId = it.poster ? registerMediaFile(it.poster) : "";
     const cachedId = !posterId && it.cachedThumb ? registerMediaFile(it.cachedThumb) : "";
+    const dispRoot = mapDisplaySegment(it.rootName);
+    const dispDirRel = mapDirRel(it.dirRel);
+    const dispDirParts = dispDirRel ? dispDirRel.split("/") : [];
+    const dispFolderLabel = dispDirParts.length > 0 ? dispDirParts.join(" / ") : dispRoot;
     return {
       ...it,
+      rootName: dispRoot,
+      dirRel: dispDirRel,
+      topSub: dispDirParts[0] || "",
+      folderLabel: dispFolderLabel,
+      binParts: [dispRoot].concat(dispDirParts),
       // Logical display path uses clean virtual root so no machine-specific drive/user prefix ever appears
-      path: `${sanitizedFolders[it.rootIdx]}/${it.dirRel ? it.dirRel + "/" : ""}${it.fileName}`,
+      path: `${sanitizedFolders[it.rootIdx]}/${dispDirRel ? dispDirRel + "/" : ""}${it.fileName}`,
       poster: posterId ? `${baseUrl}media/${posterId}` : "",
       cachedThumb: cachedId ? `${baseUrl}media/${cachedId}` : "",
-      anim: ""
+      anim: "",
+      searchHay: (it.name + " " + dispFolderLabel + " " + it.ext).toLowerCase()
     };
   });
 }
@@ -565,7 +599,11 @@ try {
   fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 
   // 1. Hero Compact View — real music / SFX scope with real extracted waveforms & live sidebar tree
-  const heroScope = musicSub ? musicSub.scope : sfxSub ? sfxSub.scope : "all";
+  const heroScope = musicSub
+    ? `dir:${musicSub.rootIdx}:${mapDirRel(musicSub.dirRel)}`
+    : sfxSub
+      ? `dir:${sfxSub.rootIdx}:${mapDirRel(sfxSub.dirRel)}`
+      : "all";
   await page.evaluate((sc) => {
     window.__ASSET_DECK_PERF__.setView("hybrid");
     window.__ASSET_DECK_PERF__.setScope(sc);
@@ -594,7 +632,7 @@ try {
   await page.keyboard.press("Escape");
 
   // 4. Grid View — real video folder with real diverse frames (.mp4/.wmv/.avi)
-  const gridScope = videoSub ? videoSub.scope : "all";
+  const gridScope = videoSub ? `dir:${videoSub.rootIdx}:${mapDirRel(videoSub.dirRel)}` : "all";
   await page.evaluate((sc) => {
     window.__ASSET_DECK_PERF__.setView("grid");
     window.__ASSET_DECK_PERF__.setScope(sc);
@@ -607,7 +645,7 @@ try {
   await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "grid-view.png") });
 
   // 5. Narrow Dock (360x640) — real SFX folder in narrow docked Premiere Pro column
-  const narrowScope = sfxSub ? sfxSub.scope : heroScope;
+  const narrowScope = sfxSub ? `dir:${sfxSub.rootIdx}:${mapDirRel(sfxSub.dirRel)}` : heroScope;
   await page.evaluate((sc) => {
     window.__ASSET_DECK_PERF__.setView("hybrid");
     window.__ASSET_DECK_PERF__.setScope(sc);
