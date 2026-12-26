@@ -201,6 +201,10 @@ export function buildStoragePaths(nb: NodeBridge, pointerPath: string, dataDir: 
   };
 }
 
+function stripUtf8Bom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
 export function resolveStoragePaths(nbOverride?: NodeBridge | null): StoragePaths | null {
   const nb = nbOverride !== undefined ? nbOverride : getNodeBridge();
   if (!nb) return null;
@@ -211,7 +215,8 @@ export function resolveStoragePaths(nbOverride?: NodeBridge | null): StoragePath
 
   try {
     if (nb.fs.existsSync(pointerPath)) {
-      const cfg = JSON.parse(nb.fs.readFileSync(pointerPath, "utf8")) as { dataDir?: string };
+      const raw = stripUtf8Bom(nb.fs.readFileSync(pointerPath, "utf8"));
+      const cfg = JSON.parse(raw) as { dataDir?: string };
       if (cfg && typeof cfg.dataDir === "string" && cfg.dataDir.trim().length > 0) {
         dataDir = cfg.dataDir.trim();
       }
@@ -228,7 +233,7 @@ export function loadPersistedState(paths: StoragePaths | null, nbOverride?: Node
   if (!nb || !paths) return createDefaultState();
   try {
     if (nb.fs.existsSync(paths.statePath)) {
-      const raw = JSON.parse(nb.fs.readFileSync(paths.statePath, "utf8"));
+      const raw = JSON.parse(stripUtf8Bom(nb.fs.readFileSync(paths.statePath, "utf8")));
       return migrateStateData(raw);
     }
   } catch {
