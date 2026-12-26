@@ -27,19 +27,20 @@ Most Premiere Pro asset plugins cap local folders behind a 500-item paywall, run
 
 **Asset Deck** stays out of your way:
 
-- **Zero limits, zero accounts, zero network requests.** Everything stays on your local drives with an offline bundle under 215 KB (`81 KB` `.zxp`).
-- **50,000+ asset ready.** Windowed virtualization keeps mounted DOM nodes constant (~30–40 cards) even when scrolling massive sound effects and overlay packs.
-- **Instant cold start & live OS sync.** Boots straight from disk cache (~60 ms), silently diffs in the background, and watches your folders live via OS filesystem events so newly downloaded clips appear immediately without manual rescans.
-- **What you audition is what hits the timeline.** Preview audio with real-time volume, pitch (`-12` to `+12` semitones), reverse, loop, and draggable In/Out trim handles — then let Asset Deck render a lossless 16-bit WAV in milliseconds via `OfflineAudioContext` and drop that exact processed clip straight onto your sequence.
+- **Zero limits, zero accounts, zero network requests.** Everything stays on your local drives with an offline bundle under 235 KB (`85 KB` `.zxp`).
+- **100,000+ asset ready.** Windowed virtualization with automatic virtual scroll compression keeps mounted DOM nodes constant (~30–40 cards) from item `#1` to `#100,000+`, paired with a non-blocking async chunked scanner and viewport-only dynamic thumbnail/waveform loading.
+- **Instant cold start & live OS sync.** Boots straight from disk cache (~45–60 ms), silently diffs in the background without blocking Premiere Pro, and watches your folders live via OS filesystem events so newly downloaded clips appear immediately.
+- **What you audition is what hits the timeline.** Preview audio with real-time volume, pitch (`-12` to `+12` semitones), reverse, loop, and draggable In/Out trim handles — with automatic lightweight streaming fallback on huge multi-hour tracks so RAM stays flat, and lossless 16-bit WAV baking for processed clips.
 
 ---
 
 ## Features
 
 ### Universal Media Preview & Audio Engine
-- **Dual video hover modes:** **Scrub** (horizontal cursor tracking smoothly across clip duration) or **Loop** (continuous playback with optional hover audio via `M` for dialogue/meme clips), with strict decoder teardown on pointer leave so RAM stays flat.
-- **Mister Horse `_Mister Horse Previews` compatibility:** Automatically detects and slices 10-frame vertical preview sprite sheets (`320×1800`) cleanly at rest and scrubs across all 10 frames with zero re-encoding.
-- **Universal background thumbnails & waveforms:** Lazily extracts lightweight WebP thumbnails (via HTML5 canvas with optional single-threaded `ffmpeg` fallback) and 96-peak HiDPI audio waveforms for raw files, strictly viewport-prioritized and paused during hover/scroll so Premiere playback never drops frames.
+- **Broad Premiere Pro format support:** Indexes and previews standard and legacy/pro formats alike — Video (`.mp4`, `.mov`, `.wmv`, `.avi`, `.mkv`, `.webm`, `.mxf`, `.flv`, `.ts`, `.mts`, `.m2ts`, `.mpg`, `.mpeg`, `.vob`, `.3gp`, `.ogv`, `.r3d`, `.braw`), Audio (`.mp3`, `.wav`, `.m4a`, `.aac`, `.ogg`, `.flac`, `.aif`, `.aiff`, `.opus`, `.wma`, `.ac3`, `.amr`, `.caf`, `.wv`, `.ape`), and Images (`.png`, `.jpg`, `.webp`, `.gif`, `.svg`, `.avif`, `.heic`, `.psd`, `.tga`, `.tif`, `.exr`, `.ai`).
+- **Dual video hover modes:** **Scrub** (horizontal cursor tracking smoothly across clip duration) or **Loop** (continuous playback with optional hover audio via `M`), with header-only seeking (`preload="metadata"`) for huge multi-GB videos and strict decoder teardown on pointer leave.
+- **Mister Horse `_Mister Horse Previews` & legacy format scrubbing:** Automatically detects and slices 10-frame vertical preview sprite sheets (`320×1800`) cleanly at rest and scrubs across all frames with zero re-encoding. For non-HTML5 clips like `.wmv`, `.avi`, `.flv`, `.mxf`, or ProRes `.mov`, Asset Deck generates cached 8-frame vertical scrub sprites and on-demand H.264 hover proxies via `ffmpeg` (with zero-install Windows Shell / macOS QuickLook fallbacks).
+- **Viewport-only dynamic caching & RAM protection:** Lazily generates thumbnails and 96-peak HiDPI audio waveforms strictly for currently visible cards (dropping scrolled-past items immediately), caps Web Audio PCM memory at 48 MB, and routes large tracks (>6 MB MP3 / >24 MB WAV) to `<5 MB` streaming playback.
 - **Click-to-scrub & In/Out range trimming:** Click or drag directly on any audio card waveform to audition from that exact millisecond, or drag the dock's In/Out handles (`[` / `]`) to insert only a trimmed slice.
 - **Studio-grade Web Audio:** 5 ms anti-click gain ramps prevent pops when sweeping rapidly across dozens of sound effects.
 
@@ -141,12 +142,12 @@ Measured locally with our automated Playwright QA harness and build verifier:
 
 | Metric | Measured Result |
 | --- | --- |
-| Built CEP extension bundle (`dist/`) | **212.1 KB** (includes 29.4 KB offline Instrument Sans font) |
-| Release `.zxp` archive | **80.5 KB** |
-| Cold boot latency | **~57 ms** |
+| Built CEP extension bundle (`dist/`) | **229.5 KB** (includes 29.4 KB offline Instrument Sans font) |
+| Release `.zxp` archive | **~85 KB** |
+| Cold boot latency | **~45 ms** |
 | External network requests | **0** (100% offline) |
-| 10,000-item mounted DOM nodes | **30–39 cards max** (windowed virtualization) |
-| 10,000-item scroll frame step | **~15 ms avg** |
+| 100,000-item mounted DOM nodes | **30–39 cards max** (windowed virtualization + scroll compression) |
+| 100,000-item fuzzy search | **~75 ms** (ranked across full 100k dataset) |
 | ExtendScript host safety | **Pure ES3** enforced on every commit via Acorn AST validator |
 
 ```text
