@@ -12,6 +12,7 @@ import {
   createDefaultState,
   loadPersistedState,
   migrateStateData,
+  resolveStoragePaths,
   savePersistedState
 } from "../../src/client/state/config";
 
@@ -82,6 +83,62 @@ test("persists state and switches storage directory via config pointer cleanly",
     assert.deepEqual(reloaded.folders, ["/samples/pack"]);
     assert.equal(reloaded.volume, 80);
   } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("handles UTF-8 BOM in config.json pointer and state.json without falling back", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "asset-deck-bom-"));
+  const prevLocalAppData = process.env.LOCALAPPDATA;
+  const prevXdg = process.env.XDG_DATA_HOME;
+  try {
+    const fakeHome = path.join(tmp, "home");
+    const customData = path.join(tmp, "custom-drive", "AssetDeckData");
+    const fakeNb: NodeBridge = {
+      fs,
+      path,
+      os: { ...os, homedir: () => fakeHome },
+      cp,
+      crypto,
+      platform: process.platform
+    };
+
+    if (process.platform === "win32") {
+      process.env.LOCALAPPDATA = path.join(fakeHome, "AppData", "Local");
+    } else if (process.platform !== "darwin") {
+      process.env.XDG_DATA_HOME = path.join(fakeHome, ".local", "share");
+    }
+
+    const initialPaths = resolveStoragePaths(fakeNb);
+    assert.ok(initialPaths);
+
+    // Simulate PowerShell 5.1 Set-Content -Encoding UTF8 (writes EF BB BF BOM)
+    fs.mkdirSync(path.dirname(initialPaths.pointerPath), { recursive: true });
+    fs.writeFileSync(
+      initialPaths.pointerPath,
+      "\uFEFF" + JSON.stringify({ dataDir: customData }),
+      "utf8"
+    );
+
+    const resolved = resolveStoragePaths(fakeNb);
+    assert.ok(resolved);
+    assert.equal(resolved.dataDir, customData);
+
+    fs.mkdirSync(customData, { recursive: true });
+    fs.writeFileSync(
+      resolved.statePath,
+      "\uFEFF" + JSON.stringify({ folders: ["/media/sound-pack"], volume: 65 }),
+      "utf8"
+    );
+
+    const loaded = loadPersistedState(resolved, fakeNb);
+    assert.deepEqual(loaded.folders, ["/media/sound-pack"]);
+    assert.equal(loaded.volume, 65);
+  } finally {
+    if (prevLocalAppData === undefined) delete process.env.LOCALAPPDATA;
+    else process.env.LOCALAPPDATA = prevLocalAppData;
+    if (prevXdg === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = prevXdg;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
