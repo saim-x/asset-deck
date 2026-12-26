@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a bug in Asset Deck inside Adobe Premiere Pro
+labels: ["bug"]
+body:
+  - type: input
+    id: ppro_version
+    attributes:
+      label: Adobe Premiere Pro version
+      placeholder: e.g. Premiere Pro 2025 (25.2.0)
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+  - type: input
+    id: asset_deck_version
+    attributes:
+      label: Asset Deck version
+      placeholder: e.g. 1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Asset Deck in Premiere Pro
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Triggering media format or path characteristics (optional)
+      description: Please redact any personal folder names before pasting.
+      placeholder: e.g. 4K ProRes .mov, filename containing brackets or Unicode, 0-byte file
