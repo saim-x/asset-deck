@@ -32,8 +32,8 @@ import {
   buildFolderTrees,
   FolderWatcher,
   loadIndexCache,
-  saveIndexCache,
-  scanFoldersSync
+  saveIndexCacheAsync,
+  scanFoldersAsync
 } from "./core/scanner";
 import { matchAssetQuery, matchesDurationBucket, tokenizeQuery } from "./core/fuzzy";
 import { MediaCacheManager } from "./core/mediaCache";
@@ -146,6 +146,8 @@ import { svgFolder } from "./ui/icons";
   let filteredMatches: SearchMatch[] = [];
   let lastIndexSig = "";
   let lastBgScanAt = 0;
+  let activeScanAbort: { aborted: boolean } | null = null;
+  const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
   let selectedKeys = new Set<string>();
   let primaryKey = "";
@@ -226,7 +228,8 @@ import { svgFolder } from "./ui/icons";
       mediaCache.storePeaksForItem(item, peaks, duration);
       virtualList.refreshCard(item.key);
       if (item.key === primaryKey) syncDock();
-    }
+    },
+    resolveAudioProxy: (item) => mediaCache.getOrCreateAudioProxy(item)
   });
 
   // --- Card Context & Virtual List ---
@@ -266,7 +269,8 @@ import { svgFolder } from "./ui/icons";
     },
     onHoverActivity: (hovering) => {
       mediaCache.setPaused(hovering);
-    }
+    },
+    resolveVideoProxy: (item) => mediaCache.getOrCreateVideoProxy(item)
   };
 
   const virtualList = new VirtualAssetList(
@@ -600,7 +604,7 @@ import { svgFolder } from "./ui/icons";
     mediaCache.hydrateItems(allItems);
     rebuildLookup();
     nodeByScope = buildFolderTrees(folderMeta, allItems);
-    saveIndexCache(storagePaths, state.folders, folderMeta, allItems);
+    saveIndexCacheAsync(storagePaths, state.folders, folderMeta, allItems);
     rebuildExtDropdown();
     renderSidebar();
     applyFilters(!silent);
@@ -625,8 +629,19 @@ import { svgFolder } from "./ui/icons";
       applyScannedData([], [], "0:0:0", false);
       return;
     }
-    const res = scanFoldersSync(state.folders, nb);
-    applyScannedData(res.items, res.folderMeta, res.signature, silent);
+
+    if (activeScanAbort) activeScanAbort.aborted = true;
+    const signal = { aborted: false };
+    activeScanAbort = signal;
+
+    scanFoldersAsync(state.folders, { signal }, nb)
+      .then((res) => {
+        if (!res || signal.aborted) return;
+        applyScannedData(res.items, res.folderMeta, res.signature, silent);
+      })
+      .catch(() => {
+        // ignore transient filesystem errors
+      });
   }
 
   function startWatchers(): void {
@@ -919,11 +934,11 @@ import { svgFolder } from "./ui/icons";
 
     // Rank by fuzzy relevance when searching, otherwise respect Sort select
     if (hasSearch) {
-      matches.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
+      matches.sort((a, b) => b.score - a.score || NAME_COLLATOR.compare(a.item.name, b.item.name));
     } else if (scope !== "recent" || state.sort !== "name-asc") {
       const sort = state.sort;
-      if (sort === "name-asc") matches.sort((a, b) => a.item.name.localeCompare(b.item.name));
-      else if (sort === "name-desc") matches.sort((a, b) => b.item.name.localeCompare(a.item.name));
+      if (sort === "name-asc") matches.sort((a, b) => NAME_COLLATOR.compare(a.item.name, b.item.name));
+      else if (sort === "name-desc") matches.sort((a, b) => NAME_COLLATOR.compare(b.item.name, a.item.name));
       else if (sort === "size-desc") matches.sort((a, b) => b.item.size - a.item.size);
       else if (sort === "mtime-desc") matches.sort((a, b) => b.item.mtime - a.item.mtime);
       else if (sort === "duration-asc") {
