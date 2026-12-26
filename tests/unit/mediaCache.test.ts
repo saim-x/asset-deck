@@ -4,8 +4,8 @@ import {
   isEligibleForBackgroundCache,
   makeMediaCacheKey,
   MAX_BG_COMPRESSED_AUDIO_BYTES,
+  MAX_BG_IMAGE_BYTES,
   MAX_BG_UNCOMPRESSED_AUDIO_BYTES,
-  MAX_BG_VIDEO_BYTES,
   planLruEviction,
   type CacheMetaEntry
 } from "../../src/client/core/mediaCache";
@@ -117,7 +117,7 @@ test("isEligibleForBackgroundCache enforces RAM-safe limits and skips pre-render
     false
   );
 
-  // Raw video without poster/cachedThumb is eligible up to 250 MB
+  // Raw video without poster/cachedThumb is eligible at ANY size (header/keyframe-only seeking)
   assert.equal(
     isEligibleForBackgroundCache({
       kind: "video",
@@ -130,11 +130,11 @@ test("isEligibleForBackgroundCache enforces RAM-safe limits and skips pre-render
   assert.equal(
     isEligibleForBackgroundCache({
       kind: "video",
-      ext: ".mp4",
-      size: MAX_BG_VIDEO_BYTES + 1,
+      ext: ".wmv",
+      size: 4 * 1024 * 1024 * 1024, // 4 GB long-duration video
       poster: ""
     }),
-    false
+    true
   );
   assert.equal(
     isEligibleForBackgroundCache({
@@ -146,7 +146,17 @@ test("isEligibleForBackgroundCache enforces RAM-safe limits and skips pre-render
     false
   );
 
-  // Zero-byte or image assets are never background-decoded
+  // Exotic non-browser images (.psd/.heic/.tga/.exr) without poster get cached thumbs up to 100 MB
+  assert.equal(
+    isEligibleForBackgroundCache({ kind: "image", ext: ".psd", size: 12 * 1024 * 1024, poster: "" }),
+    true
+  );
+  assert.equal(
+    isEligibleForBackgroundCache({ kind: "image", ext: ".exr", size: MAX_BG_IMAGE_BYTES + 1, poster: "" }),
+    false
+  );
+
+  // Zero-byte files and native images that already have poster are never background-decoded
   assert.equal(
     isEligibleForBackgroundCache({ kind: "audio", ext: ".mp3", size: 0, poster: "" }),
     false
