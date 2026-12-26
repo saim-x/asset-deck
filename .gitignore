@@ -8,4 +8,5 @@ Thumbs.db
 *.zxp
 .env
 .env.*
+.vercel/
 tests/e2e/.tmp/
