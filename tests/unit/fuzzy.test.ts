@@ -90,7 +90,7 @@ test("ranks 10,000 synthetic items fast (< 40ms even under CI load)", () => {
   const words = ["Whoosh", "Impact", "Riser", "Glitch", "Film", "Burn", "Camera", "Click", "Boom", "Swoosh"];
   for (let i = 0; i < 10_000; i++) {
     const w1 = words[i % words.length]!;
-    const w2 = words[(i * 7) % words.length]!;
+    const w2 = words[Math.floor(i / words.length) % words.length]!;
     corpus.push(makeAsset(`${w1} ${w2} ${String(i).padStart(4, "0")}`, { key: `/k/${i}.wav` }));
   }
 
@@ -98,6 +98,6 @@ test("ranks 10,000 synthetic items fast (< 40ms even under CI load)", () => {
   const res = rankFuzzySearch(corpus, "whsh boom");
   const elapsed = performance.now() - t0;
 
-  assert.ok(res.length > 0);
+  assert.equal(res.length, 100);
   assert.ok(elapsed < 40, `Expected 10k fuzzy search < 40ms, got ${elapsed.toFixed(1)}ms`);
 });
