@@ -52,24 +52,54 @@ export function extractPeaksFromChannelData(
 }
 
 export function extractPeaksFromAudioBuffer(
-  buffer: AudioBuffer,
+  buffer: Pick<AudioBuffer, "numberOfChannels" | "length" | "getChannelData">,
   bins = DEFAULT_WAVEFORM_BINS
 ): number[] {
+  const count = Math.max(8, Math.min(256, Math.round(bins)));
   const channels = buffer.numberOfChannels;
-  if (channels <= 0 || buffer.length === 0) {
-    return new Array<number>(bins).fill(0);
+  const len = buffer.length;
+  if (channels <= 0 || len === 0) {
+    return new Array<number>(count).fill(0);
   }
   if (channels === 1) {
-    return extractPeaksFromChannelData(buffer.getChannelData(0), bins);
+    return extractPeaksFromChannelData(buffer.getChannelData(0), count);
   }
-  // Average first two channels for stereo representation
+
+  // Zero-allocation stereo peak extraction (never copy full PCM into a temporary Float32Array)
   const ch0 = buffer.getChannelData(0);
   const ch1 = buffer.getChannelData(1);
-  const mono = new Float32Array(buffer.length);
-  for (let i = 0; i < buffer.length; i++) {
-    mono[i] = (ch0[i]! + ch1[i]!) * 0.5;
+  const raw = new Float32Array(count);
+  const blockSize = len / count;
+  let globalMax = 0;
+
+  for (let b = 0; b < count; b++) {
+    const start = Math.floor(b * blockSize);
+    const end = Math.min(len, Math.max(start + 1, Math.floor((b + 1) * blockSize)));
+    const stride = Math.max(1, Math.floor((end - start) / 256));
+    let peak = 0;
+    let sumSq = 0;
+    let sampled = 0;
+
+    for (let i = start; i < end; i += stride) {
+      const v = Math.abs((ch0[i]! + ch1[i]!) * 0.5);
+      if (v > peak) peak = v;
+      sumSq += v * v;
+      sampled++;
+    }
+
+    const rms = sampled > 0 ? Math.sqrt(sumSq / sampled) : 0;
+    const weighted = peak * 0.68 + rms * 0.32;
+    raw[b] = weighted;
+    if (weighted > globalMax) globalMax = weighted;
   }
-  return extractPeaksFromChannelData(mono, bins);
+
+  const norm = globalMax > 0.0001 ? 1 / globalMax : 0;
+  const out = new Array<number>(count);
+  for (let b = 0; b < count; b++) {
+    const scaled = norm > 0 ? Math.pow(raw[b]! * norm, 0.82) : 0;
+    out[b] = Math.max(0, Math.min(255, Math.round(scaled * 255)));
+  }
+  return out;
 }
 
 export interface WaveformDrawOptions {
