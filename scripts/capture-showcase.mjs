@@ -595,8 +595,18 @@ try {
               })
         )
       );
+      const ts = document.getElementById("toastStack");
+      if (ts) ts.innerHTML = "";
     });
     await page.waitForTimeout(180);
+  }
+
+  async function takeCleanShot(fileName) {
+    await page.evaluate(() => {
+      const ts = document.getElementById("toastStack");
+      if (ts) ts.innerHTML = "";
+    });
+    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, fileName) });
   }
 
   fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
@@ -617,21 +627,21 @@ try {
   await page.click(".asset-card >> nth=1");
   await page.mouse.move(10, 10);
   await page.waitForTimeout(120);
-  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "hero-compact.png") });
+  await takeCleanShot("hero-compact.png");
 
   // 2. Command Palette (Ctrl+K) over real library (keeping clean audio dock selection)
   await page.keyboard.press("Control+k");
   await page.waitForSelector("#paletteOverlay:not([hidden])");
   await page.keyboard.type("meme");
   await page.waitForTimeout(100);
-  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "command-palette.png") });
+  await takeCleanShot("command-palette.png");
   await page.keyboard.press("Escape");
 
   // 3. Settings -> Storage tab showing configured secondary drive & real cache telemetry
   await page.click("#settingsBtn");
   await page.waitForSelector("#settingsOverlay:not([hidden])");
   await page.waitForTimeout(220);
-  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "settings-storage.png") });
+  await takeCleanShot("settings-storage.png");
   await page.keyboard.press("Escape");
 
   // 4. Grid View — real video folder with real diverse frames (.mp4/.wmv/.avi)
@@ -645,7 +655,7 @@ try {
   await page.click(".asset-card >> nth=3");
   await page.mouse.move(10, 10);
   await page.waitForTimeout(120);
-  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "grid-view.png") });
+  await takeCleanShot("grid-view.png");
 
   // 5. Narrow Dock (360x640) — real SFX folder in narrow docked Premiere Pro column
   const narrowScope = sfxSub ? `dir:${sfxSub.rootIdx}:${mapDirRel(sfxSub.dirRel)}` : heroScope;
@@ -659,7 +669,7 @@ try {
   await page.click(".asset-card >> nth=0");
   await page.mouse.move(10, 10);
   await page.waitForTimeout(120);
-  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "narrow-dock.png") });
+  await takeCleanShot("narrow-dock.png");
 
   // 6. First-run empty onboarding state (clean public first launch)
   await page.setViewportSize({ width: 860, height: 520 });
@@ -669,7 +679,7 @@ try {
   });
   await page.waitForSelector("#onboardingState:not([hidden])");
   await page.waitForTimeout(100);
-  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "onboarding.png") });
+  await takeCleanShot("onboarding.png");
 
   console.log("Captured all 6 real-library showcase screenshots to docs/screenshots/");
 } finally {
