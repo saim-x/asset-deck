@@ -36,7 +36,7 @@ export function getSpriteFrameCount(naturalWidth: number, naturalHeight: number)
 export function getSpriteTranslatePercent(fraction: number, frameCount = 10): number {
   const clamped = Math.max(0, Math.min(0.9999, fraction));
   const frameIdx = Math.min(frameCount - 1, Math.floor(clamped * frameCount));
-  return -(frameIdx * (100 / frameCount));
+  return frameIdx === 0 ? 0 : -(frameIdx * (100 / frameCount));
 }
 
 export function computeIndexSignature(items: AssetItem[], folderCount: number): string {
