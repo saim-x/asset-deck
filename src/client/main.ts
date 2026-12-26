@@ -396,8 +396,8 @@ import { svgFolder } from "./ui/icons";
     els.settingsCloseBtn,
     {
       getSettings: () => state.settings,
-      getDataDir: () => storagePaths?.dataDir || "",
-      getCacheStats: () => mediaCache.getStats(),
+      getDataDir: () => storagePaths?.dataDir || getCepWindow().__ASSET_DECK_MOCK__?.dataDir || "",
+      getCacheStats: () => getCepWindow().__ASSET_DECK_MOCK__?.cacheStats || mediaCache.getStats(),
       onUpdateSettings: (patch: Partial<AppSettings>) => {
         state.settings = { ...state.settings, ...patch };
         mediaCache.updateConfig(storagePaths, {
@@ -1840,6 +1840,17 @@ import { svgFolder } from "./ui/icons";
     if (window.innerWidth <= 640) {
       els.appShell.classList.add("sidebar-collapsed");
     }
+
+    let wasNarrow = window.innerWidth <= 640;
+    window.addEventListener("resize", () => {
+      const isNarrow = window.innerWidth <= 640;
+      if (isNarrow && !wasNarrow) {
+        els.appShell.classList.add("sidebar-collapsed");
+      } else if (!isNarrow && wasNarrow) {
+        els.appShell.classList.remove("sidebar-collapsed");
+      }
+      wasNarrow = isNarrow;
+    });
 
     // 1. Instant boot from disk cache (<80ms)
     const cached = !mock ? loadIndexCache(storagePaths, state.folders) : null;
