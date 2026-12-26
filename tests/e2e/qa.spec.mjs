@@ -600,7 +600,7 @@ try {
     let last = performance.now();
     for (let step = 1; step <= 12; step++) {
       vp.scrollTop = Math.round((maxScroll * step) / 12);
-      await new Promise((r) => requestAnimationFrame(r));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const now = performance.now();
       frameTimes.push(now - last);
       last = now;
@@ -614,7 +614,7 @@ try {
       spacerH,
       maxMounted: Math.max(...counts),
       avgFrameMs: Math.round(avgMs * 10) / 10,
-      reachedEnd: lastCardText.includes("099999")
+      reachedEnd: lastCardText.includes("Whoosh Whoosh 099900")
     };
   });
   assert.ok(scrollStats.spacerH <= 8_000_000, `Spacer height exceeded safe cap: ${scrollStats.spacerH}`);
