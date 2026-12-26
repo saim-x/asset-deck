@@ -95,10 +95,10 @@ export class SettingsModal {
   }
 
   private renderStorageTab(s: AppSettings): void {
-    const dataDir = this.cb.getDataDir() || "Browser session (in-memory)";
+    const dataDir = this.cb.getDataDir() || "In-memory session";
     const stats = this.cb.getCacheStats();
     const freeBytes = getFreeDiskBytes(dataDir);
-    const freeText = freeBytes !== null ? formatBytes(freeBytes) + " free" : "Unavailable";
+    const freeText = freeBytes !== null ? formatBytes(freeBytes) : "—";
 
     const capOptions = [250, 500, 1024, 2048];
     const capButtons = capOptions
@@ -111,43 +111,33 @@ export class SettingsModal {
     this.bodyEl.innerHTML = `
       <div class="setting-group">
         <div class="setting-row setting-row-stack">
-          <div class="setting-meta">
-            <div class="setting-title">Storage and cache folder</div>
-            <div class="setting-desc">Stores index cache, generated waveforms, video thumbnails, and baked audio renders</div>
-          </div>
+          <div class="setting-title">Storage folder</div>
           <div class="path-box">
             <span class="path-value" title="${escapeHtml(dataDir)}">${escapeHtml(dataDir)}</span>
-            <button type="button" class="toggle-btn" id="chooseDataDirBtn">Choose folder</button>
+            <button type="button" class="ghost-toggle" id="chooseDataDirBtn">Choose</button>
           </div>
         </div>
 
-        <div class="setting-metrics">
-          <div class="metric-cell">
+        <div class="setting-metrics-flat">
+          <div class="metric-flat">
             <span class="metric-label">Cache used</span>
             <span class="metric-value">${escapeHtml(formatBytes(stats.totalBytes))}</span>
             <span class="metric-sub">${stats.thumbCount.toLocaleString()} thumbs · ${stats.waveformCount.toLocaleString()} waveforms · ${stats.renderCount.toLocaleString()} renders</span>
           </div>
-          <div class="metric-cell">
-            <span class="metric-label">Drive available</span>
+          <div class="metric-flat">
+            <span class="metric-label">Drive free</span>
             <span class="metric-value">${escapeHtml(freeText)}</span>
-            <span class="metric-sub">Extension files stay static</span>
           </div>
         </div>
 
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Maximum cache size</div>
-            <div class="setting-desc">Oldest cached previews evict automatically when exceeded</div>
-          </div>
+          <div class="setting-title">Cache limit</div>
           <div class="segmented segmented-sm" id="cacheCapGroup">${capButtons}</div>
         </div>
 
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Preview and render cache</div>
-            <div class="setting-desc">Clears cached thumbnails, waveforms, and baked WAV files without touching folders or stars</div>
-          </div>
-          <button type="button" class="toggle-btn danger-btn" id="clearCacheBtn">Clear cache</button>
+          <div class="setting-title">Preview and render cache</div>
+          <button type="button" class="ghost-toggle danger-btn" id="clearCacheBtn">Clear</button>
         </div>
       </div>
     `;
@@ -182,10 +172,7 @@ export class SettingsModal {
     this.bodyEl.innerHTML = `
       <div class="setting-group">
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Video hover preview</div>
-            <div class="setting-desc">Scrub follows cursor X across duration; Loop plays continuously from start</div>
-          </div>
+          <div class="setting-title">Video hover</div>
           <div class="segmented segmented-sm" id="hoverModeGroup">
             ${hoverModes
               .map(
@@ -197,10 +184,7 @@ export class SettingsModal {
         </div>
 
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Hover trigger delay</div>
-            <div class="setting-desc">Short delay avoids decoding clips while sweeping across the grid</div>
-          </div>
+          <div class="setting-title">Hover delay</div>
           <div class="segmented segmented-sm" id="hoverDelayGroup">
             ${delays
               .map(
@@ -212,21 +196,15 @@ export class SettingsModal {
         </div>
 
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Play video audio on hover</div>
-            <div class="setting-desc">Unmute video loop previews at dock volume (shortcut M)</div>
-          </div>
-          <button type="button" class="toggle-btn${s.hoverVideoAudio ? " active" : ""}" id="hoverVideoAudioBtn">
+          <div class="setting-title">Hover video audio</div>
+          <button type="button" class="ghost-toggle${s.hoverVideoAudio ? " active" : ""}" id="hoverVideoAudioBtn">
             ${s.hoverVideoAudio ? "On" : "Off"}
           </button>
         </div>
 
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Background waveforms and thumbnails</div>
-            <div class="setting-desc">Generates compact waveforms and thumbnails lazily for visible raw media</div>
-          </div>
-          <button type="button" class="toggle-btn${s.autoGeneratePreviews ? " active" : ""}" id="autoGenBtn">
+          <div class="setting-title">Background waveforms and thumbnails</div>
+          <button type="button" class="ghost-toggle${s.autoGeneratePreviews ? " active" : ""}" id="autoGenBtn">
             ${s.autoGeneratePreviews ? "On" : "Off"}
           </button>
         </div>
@@ -265,21 +243,18 @@ export class SettingsModal {
     ];
     const scaleModes: { val: FrameScaleMode; label: string }[] = [
       { val: "none", label: "Off" },
-      { val: "fit", label: "Fit frame" },
-      { val: "fill", label: "Fill frame" }
+      { val: "fit", label: "Fit" },
+      { val: "fill", label: "Fill" }
     ];
     const binModes: { val: BinMode; label: string }[] = [
-      { val: "mirror", label: "Mirror folders" },
-      { val: "flat", label: "Flat bin" }
+      { val: "mirror", label: "Mirror" },
+      { val: "flat", label: "Flat" }
     ];
 
     this.bodyEl.innerHTML = `
       <div class="setting-group">
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Default edit mode</div>
-            <div class="setting-desc">Overwrite places clips cleanly at CTI; Ripple shifts downstream clips</div>
-          </div>
+          <div class="setting-title">Insert mode</div>
           <div class="segmented segmented-sm" id="insertModeGroup">
             ${insertModes
               .map(
@@ -291,10 +266,7 @@ export class SettingsModal {
         </div>
 
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Track selection</div>
-            <div class="setting-desc">Safe picks the first unlocked free track; Targeted always uses the targeted track</div>
-          </div>
+          <div class="setting-title">Track placement</div>
           <div class="segmented segmented-sm" id="trackModeGroup">
             <button type="button" class="seg-btn${s.useFreeTrack ? " active" : ""}" data-free="1">Safe free</button>
             <button type="button" class="seg-btn${!s.useFreeTrack ? " active" : ""}" data-free="0">Targeted</button>
@@ -302,10 +274,7 @@ export class SettingsModal {
         </div>
 
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Auto frame scaling</div>
-            <div class="setting-desc">Adjusts Motion Scale automatically for mixed-resolution video and image inserts</div>
-          </div>
+          <div class="setting-title">Auto frame scale</div>
           <div class="segmented segmented-sm" id="scaleModeGroup">
             ${scaleModes
               .map(
@@ -317,10 +286,7 @@ export class SettingsModal {
         </div>
 
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Premiere Pro bin layout</div>
-            <div class="setting-desc">Mirror reproduces your disk folder tree inside the Asset Deck bin</div>
-          </div>
+          <div class="setting-title">Project bin layout</div>
           <div class="segmented segmented-sm" id="binModeGroup">
             ${binModes
               .map(
@@ -332,11 +298,8 @@ export class SettingsModal {
         </div>
 
         <div class="setting-row">
-          <div class="setting-meta">
-            <div class="setting-title">Bake pitch, reverse, and trim to WAV</div>
-            <div class="setting-desc">Renders modified audio losslessly before inserting so the timeline matches preview</div>
-          </div>
-          <button type="button" class="toggle-btn${s.bakeAudioEffects ? " active" : ""}" id="bakeAudioBtn">
+          <div class="setting-title">Bake pitch, reverse, and trim (WAV)</div>
+          <button type="button" class="ghost-toggle${s.bakeAudioEffects ? " active" : ""}" id="bakeAudioBtn">
             ${s.bakeAudioEffects ? "On" : "Off"}
           </button>
         </div>
@@ -381,25 +344,25 @@ export class SettingsModal {
     const mod = isMacPlatform() ? "⌘" : "Ctrl";
     const rows: [string, string][] = [
       [`${mod}+K`, "Command palette"],
-      ["/", "Focus search"],
-      ["Space", "Play or pause selected audio"],
-      ["Enter", "Insert selected item(s) at playhead"],
-      ["[ / ]", "Set trim In / Out at current playhead"],
-      ["\\", "Clear In / Out trim range"],
-      ["M", "Toggle hover video audio"],
-      ["F", "Star or unstar selection"],
+      ["/", "Search"],
+      ["Space", "Play or pause"],
+      ["Enter", "Insert at playhead"],
+      ["[ / ]", "Set trim In / Out"],
+      ["\\", "Clear trim"],
+      ["M", "Hover video audio"],
+      ["F", "Star selection"],
       ["B", "Toggle sidebar"],
-      ["Backspace", "Go to parent folder"],
-      [`${mod}+Click`, "Toggle item in multi-selection"],
-      ["Shift+Click", "Select range of items"],
-      ["Arrow keys", "Navigate assets"],
-      [`${mod}+,`, "Open settings"],
-      ["?", "Open keyboard shortcuts"],
-      ["Esc", "Stop audio, clear search, or close modal"]
+      ["Backspace", "Parent folder"],
+      [`${mod}+Click`, "Multi-select toggle"],
+      ["Shift+Click", "Multi-select range"],
+      ["Arrows", "Navigate assets"],
+      [`${mod}+,`, "Settings"],
+      ["?", "Shortcuts"],
+      ["Esc", "Stop or close"]
     ];
 
     this.bodyEl.innerHTML = `
-      <div class="shortcuts-grid">
+      <div class="shortcuts-list">
         ${rows
           .map(
             ([key, desc]) =>
