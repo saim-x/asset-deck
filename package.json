@@ -1,0 +1,46 @@
+{
+  "name": "asset-deck",
+  "version": "1.0.0",
+  "description": "Local-first, zero-limit asset browser and auditioning deck for Adobe Premiere Pro.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "keywords": [
+    "adobe",
+    "premiere-pro",
+    "cep",
+    "extension",
+    "asset-browser",
+    "video-editing",
+    "audio-preview",
+    "open-source"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/saim-x/asset-deck.git"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "icons": "node scripts/generate-icons.mjs",
+    "build": "node scripts/build.mjs",
+    "check:es3": "node scripts/check-es3.mjs",
+    "check:types": "tsc --noEmit",
+    "check:privacy": "node scripts/audit-privacy.mjs",
+    "test:unit": "node scripts/run-unit-tests.mjs",
+    "test:e2e": "node tests/e2e/qa.spec.mjs",
+    "test": "npm run check:es3 && npm run check:types && npm run build && npm run test:unit && npm run test:e2e",
+    "package": "npm run check:es3 && npm run build && node scripts/package-zxp.mjs",
+    "sync": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-local.ps1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/instrument-sans": "^5.2.5",
+    "@types/node": "^22.15.0",
+    "acorn": "^8.14.1",
+    "archiver": "^7.0.1",
+    "esbuild": "^0.25.4",
+    "playwright-core": "^1.52.0",
+    "typescript": "^5.8.3"
+  }
+}
