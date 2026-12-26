@@ -3,8 +3,34 @@ import type { StoragePaths } from "../state/config";
 import { ensureDirSync, getNodeBridge, hashString, toFileUrl } from "./platform";
 import { DEFAULT_WAVEFORM_BINS, extractPeaksFromAudioBuffer } from "./waveform";
 
-const MAX_BUFFER_CACHE = 20;
+const MAX_BUFFER_CACHE_COUNT = 12;
+const MAX_BUFFER_CACHE_BYTES = 48 * 1024 * 1024; // Hard 48 MB RAM cap for decoded PCM
+const IDLE_PURGE_MS = 60_000;
 const RAMP_SEC = 0.005; // 5ms anti-click envelope
+
+export const UNCOMPRESSED_AUDIO_EXT = new Set([".wav", ".aif", ".aiff"]);
+export const MAX_WEBAUDIO_COMPRESSED_BYTES = 6 * 1024 * 1024;   // ~5 min MP3 -> <= 55 MB PCM
+export const MAX_WEBAUDIO_UNCOMPRESSED_BYTES = 24 * 1024 * 1024; // ~2.2 min WAV -> <= 48 MB PCM
+
+/**
+ * Decides whether an audio asset is safe to fully decode into RAM via Web Audio's
+ * decodeAudioData(). Larger files (e.g. 40 MB–1 GB extended/10-hour MP3s) stream
+ * cleanly via HTML5 <audio> with <5 MB RAM instead of causing multi-GB PCM spikes.
+ */
+export function shouldUseWebAudioDecode(item: Pick<AssetItem, "ext" | "size">): boolean {
+  const ext = (item.ext || "").toLowerCase();
+  const limit = UNCOMPRESSED_AUDIO_EXT.has(ext)
+    ? MAX_WEBAUDIO_UNCOMPRESSED_BYTES
+    : MAX_WEBAUDIO_COMPRESSED_BYTES;
+  return item.size >= 0 && item.size <= limit;
+}
+
+export function estimateAudioBufferBytes(buf: {
+  numberOfChannels: number;
+  length: number;
+}): number {
+  return Math.max(1, buf.numberOfChannels) * Math.max(0, buf.length) * 4;
+}
 
 export interface AudioPlaybackParams {
   volume: number;   // 0..200
@@ -52,8 +78,8 @@ export function encodeAudioBufferToWav(buffer: {
   view.setUint32(4, 36 + dataBytes, true);
   writeAscii(8, "WAVE");
   writeAscii(12, "fmt ");
-  view.setUint32(16, 16, true); // PCM fmt chunk size
-  view.setUint16(20, 1, true);  // PCM format
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
   view.setUint16(22, numChannels, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * blockAlign, true);
@@ -92,12 +118,20 @@ function createReversedBuffer(ctx: BaseAudioContext, buf: AudioBuffer): AudioBuf
   return rev;
 }
 
+interface CachedBufferEntry {
+  buffer: AudioBuffer;
+  bytes: number;
+}
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
   private activeEnvGain: GainNode | null = null;
   private activeBuffer: AudioBuffer | null = null;
+  private activeStreamEl: HTMLAudioElement | null = null;
+  private streamRangeStart = 0;
+  private streamRangeEnd = 0;
   private playingKey = "";
   private playStartedAt = 0;
   private playOffset = 0;
@@ -108,7 +142,10 @@ export class AudioEngine {
   private currentPitch = 0;
   private playToken = 0;
   private rafId = 0;
-  private bufferCache = new Map<string, AudioBuffer>();
+  private idlePurgeTimer = 0;
+
+  private bufferCache = new Map<string, CachedBufferEntry>();
+  private bufferCacheBytes = 0;
 
   private onProgress?: (info: AudioProgressInfo | null) => void;
   private onStateChange?: (playingKey: string) => void;
@@ -129,6 +166,9 @@ export class AudioEngine {
   }
 
   getActiveDuration(): number {
+    if (this.activeStreamEl && isFinite(this.activeStreamEl.duration) && this.activeStreamEl.duration > 0) {
+      return this.activeStreamEl.duration;
+    }
     return this.activeBuffer ? this.activeBuffer.duration : 0;
   }
 
@@ -149,8 +189,11 @@ export class AudioEngine {
   }
 
   setVolume(volumePct: number): void {
-    if (!this.ctx || !this.masterGain) return;
     const target = Math.max(0, Math.min(2, volumePct / 100));
+    if (this.activeStreamEl) {
+      this.activeStreamEl.volume = Math.max(0, Math.min(1, target));
+    }
+    if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setTargetAtTime(target, now, 0.008);
@@ -158,31 +201,78 @@ export class AudioEngine {
 
   setPitch(semitones: number): void {
     this.currentPitch = semitones;
+    const rate = Math.pow(2, semitones / 12);
     if (this.activeSource) {
-      this.activeSource.playbackRate.value = Math.pow(2, semitones / 12);
+      this.activeSource.playbackRate.value = rate;
     }
+    if (this.activeStreamEl) {
+      try {
+        (this.activeStreamEl as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = false;
+        this.activeStreamEl.playbackRate = Math.max(0.25, Math.min(4, rate));
+      } catch {
+        // ignore unsupported browser playbackRate bounds
+      }
+    }
+  }
+
+  private putBufferCache(key: string, buf: AudioBuffer): void {
+    const bytes = estimateAudioBufferBytes(buf);
+    if (bytes > MAX_BUFFER_CACHE_BYTES) return; // Don't pin huge single tracks in cache
+
+    const prev = this.bufferCache.get(key);
+    if (prev) {
+      this.bufferCacheBytes -= prev.bytes;
+      this.bufferCache.delete(key);
+    }
+
+    while (
+      this.bufferCache.size > 0 &&
+      (this.bufferCache.size >= MAX_BUFFER_CACHE_COUNT ||
+        this.bufferCacheBytes + bytes > MAX_BUFFER_CACHE_BYTES)
+    ) {
+      const oldestKey = this.bufferCache.keys().next().value;
+      if (!oldestKey) break;
+      const oldest = this.bufferCache.get(oldestKey);
+      if (oldest) this.bufferCacheBytes -= oldest.bytes;
+      this.bufferCache.delete(oldestKey);
+    }
+
+    this.bufferCache.set(key, { buffer: buf, bytes });
+    this.bufferCacheBytes += bytes;
+  }
+
+  private scheduleIdlePurge(): void {
+    if (this.idlePurgeTimer) clearTimeout(this.idlePurgeTimer);
+    this.idlePurgeTimer = window.setTimeout(() => {
+      this.idlePurgeTimer = 0;
+      if (!this.playingKey) {
+        this.bufferCache.clear();
+        this.bufferCacheBytes = 0;
+      }
+    }, IDLE_PURGE_MS);
   }
 
   async decodeItem(item: AssetItem): Promise<AudioBuffer> {
     const cached = this.bufferCache.get(item.path);
-    if (cached) return cached;
+    if (cached) {
+      // Refresh LRU position
+      this.bufferCache.delete(item.path);
+      this.bufferCache.set(item.path, cached);
+      return cached.buffer;
+    }
 
     const ctx = this.ensureContext(100);
     const nb = getNodeBridge();
     let arrBuf: ArrayBuffer;
     if (nb && !/^(data:|blob:|https?:)/i.test(item.path)) {
-      const raw = nb.fs.readFileSync(item.path);
+      const raw = await nb.fs.promises.readFile(item.path);
       arrBuf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
     } else {
       const resp = await fetch(toFileUrl(item.path));
       arrBuf = await resp.arrayBuffer();
     }
     const decoded = await ctx.decodeAudioData(arrBuf);
-    if (this.bufferCache.size >= MAX_BUFFER_CACHE) {
-      const firstKey = this.bufferCache.keys().next().value;
-      if (firstKey) this.bufferCache.delete(firstKey);
-    }
-    this.bufferCache.set(item.path, decoded);
+    this.putBufferCache(item.path, decoded);
 
     if (this.onDecoded) {
       const peaks = extractPeaksFromAudioBuffer(decoded, DEFAULT_WAVEFORM_BINS);
@@ -191,10 +281,27 @@ export class AudioEngine {
     return decoded;
   }
 
+  private teardownStreamEl(): void {
+    if (!this.activeStreamEl) return;
+    const el = this.activeStreamEl;
+    this.activeStreamEl = null;
+    try {
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+      el.removeAttribute("src");
+      el.load();
+    } catch {
+      // ignore teardown errors
+    }
+  }
+
   stop(silentFade = true): void {
     this.playToken++;
     cancelAnimationFrame(this.rafId);
     this.rafId = 0;
+
+    this.teardownStreamEl();
 
     if (this.activeSource) {
       const src = this.activeSource;
@@ -244,14 +351,119 @@ export class AudioEngine {
     this.playOffset = 0;
     if (this.onProgress) this.onProgress(null);
     if (hadKey && this.onStateChange) this.onStateChange("");
+    this.scheduleIdlePurge();
+  }
+
+  private playStreamingFallback(
+    item: AssetItem,
+    startSec: number,
+    params: AudioPlaybackParams,
+    token: number
+  ): void {
+    const el = document.createElement("audio");
+    el.preload = "metadata";
+    el.volume = Math.max(0, Math.min(1, params.volume / 100));
+    el.loop = params.loop;
+    const rate = Math.pow(2, params.pitch / 12);
+    try {
+      (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = false;
+      el.playbackRate = Math.max(0.25, Math.min(4, rate));
+    } catch {
+      // ignore
+    }
+
+    this.activeStreamEl = el;
+    this.isLooping = params.loop;
+    this.currentPitch = params.pitch;
+
+    const hasTrim =
+      params.trim &&
+      params.trim.key === item.key &&
+      params.trim.outSec > params.trim.inSec + 0.02;
+
+    el.addEventListener(
+      "loadedmetadata",
+      () => {
+        if (token !== this.playToken || this.activeStreamEl !== el) return;
+        const dur = isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+        if (dur > 0) item.duration = dur;
+        this.streamRangeStart = hasTrim ? Math.max(0, Math.min(dur - 0.05, params.trim!.inSec)) : 0;
+        this.streamRangeEnd = hasTrim ? Math.max(this.streamRangeStart + 0.05, Math.min(dur, params.trim!.outSec)) : dur;
+        const seekTo = Math.max(this.streamRangeStart, Math.min(this.streamRangeEnd || dur, startSec || this.streamRangeStart));
+        if (seekTo > 0) {
+          try {
+            el.currentTime = seekTo;
+          } catch {
+            // ignore
+          }
+        }
+      },
+      { once: true }
+    );
+
+    el.onended = () => {
+      if (token === this.playToken) this.stop(false);
+    };
+    el.onerror = () => {
+      if (token === this.playToken) this.stop(false);
+    };
+
+    el.src = toFileUrl(item.path);
+    const p = el.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(() => {
+        if (token === this.playToken) this.stop(false);
+      });
+    }
+    this.tickStreamProgress();
+  }
+
+  private tickStreamProgress(): void {
+    const el = this.activeStreamEl;
+    if (!el || !this.playingKey) return;
+    const dur = isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+    const cur = el.currentTime || 0;
+
+    if (this.streamRangeEnd > 0 && cur >= this.streamRangeEnd) {
+      if (this.isLooping) {
+        try {
+          el.currentTime = this.streamRangeStart;
+        } catch {
+          // ignore
+        }
+      } else {
+        this.stop(false);
+        return;
+      }
+    }
+
+    if (this.onProgress && dur > 0) {
+      this.onProgress({
+        key: this.playingKey,
+        currentSec: cur,
+        durationSec: dur,
+        fraction: Math.max(0, Math.min(1, cur / dur))
+      });
+    }
+    this.rafId = requestAnimationFrame(() => this.tickStreamProgress());
   }
 
   async play(item: AssetItem, startSec: number, params: AudioPlaybackParams): Promise<void> {
     if (!item || item.kind !== "audio") return;
+    if (this.idlePurgeTimer) {
+      clearTimeout(this.idlePurgeTimer);
+      this.idlePurgeTimer = 0;
+    }
     this.stop(true);
     const token = ++this.playToken;
     this.playingKey = item.key;
     if (this.onStateChange) this.onStateChange(item.key);
+
+    // Large audio files (>6 MB compressed or >24 MB WAV) stream via HTML5 <audio> with <5 MB RAM
+    if (!shouldUseWebAudioDecode(item)) {
+      this.playStreamingFallback(item, startSec, params, token);
+      return;
+    }
 
     try {
       const rawBuf = await this.decodeItem(item);
@@ -271,7 +483,6 @@ export class AudioEngine {
       const rangeStart = hasTrim ? Math.max(0, Math.min(buf.duration - 0.02, params.trim!.inSec)) : 0;
       const rangeEnd = hasTrim ? Math.max(rangeStart + 0.02, Math.min(buf.duration, params.trim!.outSec)) : buf.duration;
 
-      // Map desired visual time into buffer offset (accounting for reversal)
       const clampedVisual = Math.max(rangeStart, Math.min(rangeEnd - 0.01, startSec || rangeStart));
       const bufStart = params.reverse ? Math.max(0, buf.duration - rangeEnd) : rangeStart;
       const bufEnd = params.reverse ? Math.max(bufStart + 0.02, buf.duration - rangeStart) : rangeEnd;
@@ -358,7 +569,8 @@ export class AudioEngine {
 
   /**
    * Renders pitch-shifted, reversed, and/or trimmed audio offline into a lossless 16-bit PCM WAV
-   * stored inside `<dataDir>/renders/` so Premiere Pro receives the exact processed audio!
+   * stored inside `<dataDir>/renders/` so Premiere Pro receives the exact processed audio.
+   * Skips baking for huge tracks (> Web Audio safe RAM ceiling) to prevent OOM freezes.
    */
   async bakeProcessedWav(
     item: AssetItem,
@@ -367,6 +579,7 @@ export class AudioEngine {
   ): Promise<string | null> {
     const nb = getNodeBridge();
     if (!nb || !paths || item.kind !== "audio") return null;
+    if (!shouldUseWebAudioDecode(item)) return null;
 
     const hasTrim = Boolean(
       opts.trim && opts.trim.key === item.key && opts.trim.outSec > opts.trim.inSec + 0.02
@@ -406,7 +619,6 @@ export class AudioEngine {
     const trimStart = hasTrim ? Math.max(0, Math.min(rawBuf.duration - 0.02, opts.trim!.inSec)) : 0;
     const trimEnd = hasTrim ? Math.max(trimStart + 0.02, Math.min(rawBuf.duration, opts.trim!.outSec)) : rawBuf.duration;
 
-    // Slice exact trim window first (then reverse if requested)
     const startFrame = Math.floor(trimStart * sampleRate);
     const endFrame = Math.min(rawBuf.length, Math.ceil(trimEnd * sampleRate));
     const sliceFrames = Math.max(1, endFrame - startFrame);
@@ -446,7 +658,7 @@ export class AudioEngine {
 
     const rendered = await offline.startRendering();
     const wavBytes = encodeAudioBufferToWav(rendered);
-    nb.fs.writeFileSync(outPath, wavBytes);
+    await nb.fs.promises.writeFile(outPath, wavBytes);
     return outPath;
   }
 }
