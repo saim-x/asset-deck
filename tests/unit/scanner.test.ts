@@ -9,12 +9,14 @@ import type { NodeBridge } from "../../src/client/core/platform";
 import { buildStoragePaths } from "../../src/client/state/config";
 import {
   buildFolderTrees,
+  classifyExtension,
   getSpriteFrameCount,
   getSpriteTranslatePercent,
   isVerticalSpriteSheet,
   loadIndexCache,
   PREVIEW_FOLDER_NAME,
   saveIndexCache,
+  scanFoldersAsync,
   scanFoldersSync
 } from "../../src/client/core/scanner";
 
@@ -27,9 +29,26 @@ test("detects Mister Horse 10-frame vertical sprite sheets and computes exact sl
   assert.equal(isVerticalSpriteSheet(0, 1800), false);
 
   assert.equal(getSpriteFrameCount(320, 1800), 10);
+  assert.equal(isVerticalSpriteSheet(320, 1440), true); // 8-frame ffmpeg sprite sheet
+  assert.equal(getSpriteFrameCount(320, 1440), 8);
   assert.equal(getSpriteTranslatePercent(0.0, 10), 0);
   assert.equal(getSpriteTranslatePercent(0.55, 10), -50);
   assert.equal(getSpriteTranslatePercent(1.0, 10), -90);
+});
+
+test("classifies universal Premiere Pro video, audio, and image formats including .wmv/.avi/.mxf/.wma/.psd/.heic", () => {
+  for (const v of [".mp4", ".mov", ".wmv", ".avi", ".mkv", ".webm", ".mxf", ".flv", ".mts", ".m2ts", ".mpg", ".mpeg", ".vob", ".3gp", ".ogv", ".r3d", ".braw"]) {
+    assert.equal(classifyExtension(v), "video", `expected video for ${v}`);
+  }
+  for (const a of [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".aif", ".aiff", ".opus", ".wma", ".ac3", ".amr", ".caf", ".wv", ".ape"]) {
+    assert.equal(classifyExtension(a), "audio", `expected audio for ${a}`);
+  }
+  for (const img of [".png", ".jpg", ".webp", ".gif", ".svg", ".avif", ".heic", ".psd", ".tga", ".tif", ".tiff", ".exr", ".ai", ".eps"]) {
+    assert.equal(classifyExtension(img), "image", `expected image for ${img}`);
+  }
+  for (const ignored of [".csv", ".json", ".url", ".txt", ".exe", ".ds_store"]) {
+    assert.equal(classifyExtension(ignored), "", `expected ignored for ${ignored}`);
+  }
 });
 
 test("scans nested folders, links _Mister Horse Previews, ignores dot/AppleDouble files, and diffs cleanly", () => {
@@ -91,6 +110,40 @@ test("scans nested folders, links _Mister Horse Previews, ignores dot/AppleDoubl
     const res2 = scanFoldersSync([libDir, missingDir], nb);
     assert.equal(res2.items.length, 4);
     assert.notEqual(res2.signature, res1.signature);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("scanFoldersAsync matches sync scan, routes exotic images for thumbnailing, and honors abort signal", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "asset-deck-async-"));
+  try {
+    const pack = path.join(tmpRoot, "MixedPack");
+    fs.mkdirSync(path.join(pack, "Legacy"), { recursive: true });
+    fs.writeFileSync(path.join(pack, "Legacy", "RetroClip.wmv"), Buffer.alloc(128));
+    fs.writeFileSync(path.join(pack, "Legacy", "OldReel.avi"), Buffer.alloc(256));
+    fs.writeFileSync(path.join(pack, "Legacy", "Voice.wma"), Buffer.alloc(64));
+    fs.writeFileSync(path.join(pack, "LayerComp.psd"), Buffer.alloc(512));
+    fs.writeFileSync(path.join(pack, "Native.png"), Buffer.alloc(64));
+    fs.writeFileSync(path.join(pack, "metadata.csv"), Buffer.alloc(32));
+
+    const syncRes = scanFoldersSync([pack], nb);
+    const asyncRes = await scanFoldersAsync([pack], undefined, nb);
+    assert.ok(asyncRes !== null);
+    assert.equal(asyncRes.items.length, 5);
+    assert.equal(asyncRes.items.length, syncRes.items.length);
+
+    // Exotic non-browser image (.psd) leaves poster empty so MediaCacheManager thumbnails it; native .png sets poster
+    const psd = asyncRes.items.find((i) => i.ext === ".psd");
+    const png = asyncRes.items.find((i) => i.ext === ".png");
+    const wmv = asyncRes.items.find((i) => i.ext === ".wmv");
+    assert.ok(psd && psd.poster === "");
+    assert.ok(png && png.poster === png.path);
+    assert.ok(wmv && wmv.kind === "video");
+
+    // Pre-aborted signal returns null cleanly
+    const aborted = await scanFoldersAsync([pack], { signal: { aborted: true } }, nb);
+    assert.equal(aborted, null);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
