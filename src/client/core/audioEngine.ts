@@ -22,7 +22,7 @@ export function shouldUseWebAudioDecode(item: Pick<AssetItem, "ext" | "size">): 
   const limit = UNCOMPRESSED_AUDIO_EXT.has(ext)
     ? MAX_WEBAUDIO_UNCOMPRESSED_BYTES
     : MAX_WEBAUDIO_COMPRESSED_BYTES;
-  return item.size >= 0 && item.size <= limit;
+  return item.size > 0 && item.size <= limit;
 }
 
 export function estimateAudioBufferBytes(buf: {
