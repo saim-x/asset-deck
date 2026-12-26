@@ -15,7 +15,7 @@
 }
 
 :root {
-  --font-sans: "Instrument Sans", "DM Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", sans-serif;
+  --font-sans: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Instrument Sans", "Segoe UI Variable Text", sans-serif;
 
   /* Single neutral matte graphite ramp (zero hue washes, zero blobs) */
   --bg-shell: #101113;
@@ -117,10 +117,23 @@ input:focus-visible {
   flex: 1;
 }
 
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.brand-mark {
+  display: block;
+  color: var(--text-1);
+  flex-shrink: 0;
+}
+
 .brand-name {
   font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: -0.024em;
   color: var(--text-1);
   white-space: nowrap;
   flex-shrink: 0;
