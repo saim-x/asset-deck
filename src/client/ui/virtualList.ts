@@ -1,11 +1,92 @@
 import type { SearchMatch, ViewMode } from "../types";
 
+export const MAX_SPACER_PX = 8_000_000;
+
 export interface VirtualGridMetrics {
   cols: number;
   rowHeight: number;
   gap: number;
   stride: number;
   itemWidth: number;
+}
+
+export interface VirtualWindowRange {
+  spacerHeight: number;
+  virtualHeight: number;
+  firstRow: number;
+  lastRow: number;
+  startIdx: number;
+  endIdx: number;
+  offsetY: number;
+}
+
+/**
+ * Pure virtual-window projection supporting 100,000–1,000,000+ items cleanly.
+ * Automatically compresses spacer height below Chromium's ~16.7M px DOM cap while
+ * keeping smooth pixel-accurate row alignment from item 0 to the final item.
+ */
+export function computeVirtualWindow(
+  count: number,
+  metrics: VirtualGridMetrics,
+  relScroll: number,
+  viewH: number,
+  overscan = 2
+): VirtualWindowRange {
+  if (count <= 0) {
+    return {
+      spacerHeight: 0,
+      virtualHeight: 0,
+      firstRow: 0,
+      lastRow: -1,
+      startIdx: 0,
+      endIdx: 0,
+      offsetY: 0
+    };
+  }
+
+  const { cols, stride, gap } = metrics;
+  const totalRows = Math.ceil(count / cols);
+  const virtualHeight = totalRows * stride - gap;
+  const safeViewH = Math.max(200, viewH || 540);
+  const safeScroll = Math.max(0, relScroll);
+
+  if (virtualHeight <= MAX_SPACER_PX) {
+    const firstRow = Math.max(0, Math.floor(safeScroll / stride) - overscan);
+    const lastRow = Math.min(totalRows - 1, Math.ceil((safeScroll + safeViewH) / stride) + overscan);
+    return {
+      spacerHeight: virtualHeight,
+      virtualHeight,
+      firstRow,
+      lastRow,
+      startIdx: firstRow * cols,
+      endIdx: Math.min(count, (lastRow + 1) * cols),
+      offsetY: firstRow * stride
+    };
+  }
+
+  const spacerHeight = MAX_SPACER_PX;
+  const maxScrollSpacer = Math.max(1, spacerHeight - safeViewH);
+  const maxScrollVirtual = Math.max(1, virtualHeight - safeViewH);
+  const ratio = Math.max(0, Math.min(1, safeScroll / maxScrollSpacer));
+  const virtualScrollTop = ratio * maxScrollVirtual;
+
+  const firstRow = Math.max(0, Math.floor(virtualScrollTop / stride) - overscan);
+  const lastRow = Math.min(
+    totalRows - 1,
+    Math.ceil((virtualScrollTop + safeViewH) / stride) + overscan
+  );
+  const virtualWindowTop = firstRow * stride;
+  const offsetY = Math.max(0, safeScroll - (virtualScrollTop - virtualWindowTop));
+
+  return {
+    spacerHeight,
+    virtualHeight,
+    firstRow,
+    lastRow,
+    startIdx: firstRow * cols,
+    endIdx: Math.min(count, (lastRow + 1) * cols),
+    offsetY
+  };
 }
 
 export function computeVirtualMetrics(
@@ -181,7 +262,21 @@ export class VirtualAssetList {
 
   scrollToIndex(idx: number): void {
     if (idx < 0 || idx >= this.items.length) return;
+    const totalRows = Math.ceil(this.items.length / this.metrics.cols);
+    const virtualHeight = totalRows * this.metrics.stride - this.metrics.gap;
+    const viewH = Math.max(200, this.viewportEl.clientHeight || 540);
     const row = Math.floor(idx / this.metrics.cols);
+
+    if (virtualHeight > MAX_SPACER_PX) {
+      const targetVirtualTop = row * this.metrics.stride;
+      const maxScrollVirtual = Math.max(1, virtualHeight - viewH);
+      const maxScrollSpacer = Math.max(1, MAX_SPACER_PX - viewH);
+      const ratio = Math.max(0, Math.min(1, targetVirtualTop / maxScrollVirtual));
+      this.viewportEl.scrollTop = Math.max(0, this.spacerEl.offsetTop + Math.round(ratio * maxScrollSpacer));
+      this.renderWindow(false);
+      return;
+    }
+
     const itemTop = this.spacerEl.offsetTop + row * this.metrics.stride;
     const itemBottom = itemTop + this.metrics.rowHeight;
     const viewTop = this.viewportEl.scrollTop;
@@ -207,8 +302,9 @@ export class VirtualAssetList {
     this.metrics = computeVirtualMetrics(width, this.view, this.cardSize);
 
     const totalRows = this.items.length > 0 ? Math.ceil(this.items.length / this.metrics.cols) : 0;
-    const totalHeight = totalRows > 0 ? totalRows * this.metrics.stride - this.metrics.gap : 0;
-    this.spacerEl.style.height = totalHeight + "px";
+    const virtualHeight = totalRows > 0 ? totalRows * this.metrics.stride - this.metrics.gap : 0;
+    const spacerHeight = Math.min(virtualHeight, MAX_SPACER_PX);
+    this.spacerEl.style.height = spacerHeight + "px";
 
     if (this.view === "list") {
       this.windowEl.style.gridTemplateColumns = "";
@@ -233,20 +329,14 @@ export class VirtualAssetList {
       return;
     }
 
-    const { cols, stride } = this.metrics;
-    const totalRows = Math.ceil(count / cols);
     const relScroll = Math.max(0, this.viewportEl.scrollTop - this.spacerEl.offsetTop);
     const viewH = Math.max(200, this.viewportEl.clientHeight || 540);
+    const win = computeVirtualWindow(count, this.metrics, relScroll, viewH, 2);
 
-    const overscan = 2;
-    const firstRow = Math.max(0, Math.floor(relScroll / stride) - overscan);
-    const lastRow = Math.min(totalRows - 1, Math.ceil((relScroll + viewH) / stride) + overscan);
+    this.windowEl.style.transform = `translate3d(0, ${Math.round(win.offsetY)}px, 0)`;
 
-    const startIdx = firstRow * cols;
-    const endIdx = Math.min(count, (lastRow + 1) * cols);
-
-    const offsetY = firstRow * stride;
-    this.windowEl.style.transform = `translate3d(0, ${offsetY}px, 0)`;
+    const startIdx = win.startIdx;
+    const endIdx = win.endIdx;
 
     if (!force && startIdx === this.lastStartIdx && endIdx === this.lastEndIdx) {
       return;
