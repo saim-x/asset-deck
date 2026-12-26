@@ -1,0 +1,22 @@
+name: Feature request
+description: Propose a workflow improvement for Premiere Pro editors
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Editing workflow problem
+      description: What slows you down inside Premiere Pro today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Keep it local-first, minimal, and keyboard-friendly where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or references (optional)
