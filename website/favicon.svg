@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <style>
+    rect { fill: #0E121B; }
+    g { fill: #FFFFFF; }
+    @media (prefers-color-scheme: dark) {
+      rect { fill: #F5F5F7; }
+      g { fill: #0E121B; }
+    }
+  </style>
+  <rect x="4" y="4" width="120" height="120" rx="28" />
+  <g transform="translate(28 28) scale(0.72)">
+    <polygon points="38,0 62,0 100,38 69,38 50,19 31,38 0,38" />
+    <polygon points="19,50 100,50 81,69 0,69" />
+    <polygon points="19,81 100,81 81,100 0,100" />
+  </g>
+</svg>
