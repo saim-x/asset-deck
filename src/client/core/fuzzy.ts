@@ -83,7 +83,22 @@ export function scoreTokenAgainstName(
     };
   }
 
-  // 4. Acronym match (token chars match word-start characters in order)
+  // 4. Fast subsequence existence check before allocating arrays
+  if (tLen >= 2) {
+    let checkTi = 0;
+    const firstCode = token.charCodeAt(0);
+    let firstPos = nameLower.indexOf(token.charAt(0));
+    if (firstPos === -1) return null;
+    for (let i = firstPos; i < nLen && checkTi < tLen; i++) {
+      if (nameLower.charCodeAt(i) === token.charCodeAt(checkTi)) {
+        checkTi++;
+      }
+    }
+    if (checkTi !== tLen) return null;
+    void firstCode;
+  }
+
+  // 5. Acronym match (token chars match word-start characters in order)
   if (tLen >= 2 && tLen <= 12) {
     const acronymIndices: number[] = [];
     let ti = 0;
@@ -100,7 +115,7 @@ export function scoreTokenAgainstName(
     }
   }
 
-  // 5. Compact subsequence match (require >= 2 chars to avoid noisy 1-char fuzz)
+  // 6. Compact subsequence match (require >= 2 chars to avoid noisy 1-char fuzz)
   if (tLen < 2) return null;
 
   let ti = 0;
