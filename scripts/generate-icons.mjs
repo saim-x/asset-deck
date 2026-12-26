@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Generates crisp, supersampled PNG icons for Adobe Premiere Pro CEP panel tabs
- * (23x23 dark/light/rollover) and a 128x128 documentation mark, using pure Node.js zlib.
+ * Generates crisp, 4x4 supersampled monochrome PNG icons for Adobe Premiere Pro CEP
+ * panel tabs (23x23 dark/light/rollover) and a 128x128 documentation mark, using the
+ * exact 45-degree Swiss geometric Asset Deck symbol in pure Node.js (zero dependencies).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -10,12 +11,11 @@ import zlib from "node:zlib";
 const OUT_DIR = path.join(process.cwd(), "assets", "icons");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
-// CRC32 table for PNG chunks
 const CRC_TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n++) {
   let c = n;
   for (let k = 0; k < 8; k++) {
-    c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   }
   CRC_TABLE[n] = c >>> 0;
 }
@@ -42,8 +42,8 @@ function encodePng(width, height, rgba) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -51,7 +51,7 @@ function encodePng(width, height, rgba) {
   const raw = Buffer.alloc(height * (1 + width * 4));
   for (let y = 0; y < height; y++) {
     const rowStart = y * (1 + width * 4);
-    raw[rowStart] = 0; // filter: None
+    raw[rowStart] = 0;
     rgba.copy(raw, rowStart + 1, y * width * 4, (y + 1) * width * 4);
   }
   const idat = zlib.deflateSync(raw, { level: 9 });
@@ -64,8 +64,32 @@ function sdRoundedBox(px, py, cx, cy, hw, hh, r) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
-function sdCircle(px, py, cx, cy, r) {
-  return Math.hypot(px - cx, py - cy) - r;
+// Exact 3-polygon 45-degree Swiss geometric symbol in [0..100] coordinate space
+const SYMBOL_POLYGONS = [
+  [[38, 0], [62, 0], [100, 38], [69, 38], [50, 19], [31, 38], [0, 38]],
+  [[19, 50], [100, 50], [81, 69], [0, 69]],
+  [[19, 81], [100, 81], [81, 100], [0, 100]]
+];
+
+function pointInPolygon(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0];
+    const yi = poly[i][1];
+    const xj = poly[j][0];
+    const yj = poly[j][1];
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInSymbol(gx, gy) {
+  if (gx < 0 || gx > 100 || gy < 0 || gy > 100) return false;
+  for (let i = 0; i < SYMBOL_POLYGONS.length; i++) {
+    if (pointInPolygon(gx, gy, SYMBOL_POLYGONS[i])) return true;
+  }
+  return false;
 }
 
 function blendOver(dst, idx, r, g, b, a) {
@@ -79,14 +103,11 @@ function blendOver(dst, idx, r, g, b, a) {
   dst[idx + 3] = Math.round(oa * 255);
 }
 
-/**
- * Draws the minimalist Asset Deck geometric mark in normalized [0..1] space:
- * - Main top media card frame with crisp stroke + small emerald playhead bar
- * - Two subtle stacked deck cards peeking cleanly underneath
- */
 function renderMark(size, palette) {
   const rgba = Buffer.alloc(size * size * 4);
-  const ss = 4; // 4x4 supersampling
+  const ss = 4;
+  const pad = palette.pad ?? 0.14;
+  const span = 1 - pad * 2;
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -99,63 +120,19 @@ function renderMark(size, palette) {
         for (let sx = 0; sx < ss; sx++) {
           const u = (x + (sx + 0.5) / ss) / size;
           const v = (y + (sy + 0.5) / ss) / size;
-
           const sample = [0, 0, 0, 0];
 
-          // Optional solid rounded badge background (for 128px logo)
           if (palette.bg) {
-            const dBg = sdRoundedBox(u, v, 0.5, 0.5, 0.46, 0.46, 0.14);
+            const dBg = sdRoundedBox(u, v, 0.5, 0.5, 0.46, 0.46, 0.21);
             if (dBg <= 0) {
               blendOver(sample, 0, palette.bg[0], palette.bg[1], palette.bg[2], 255);
             }
-            const dRim = Math.abs(dBg) - 0.008;
-            if (dRim <= 0 && palette.rim) {
-              blendOver(sample, 0, palette.rim[0], palette.rim[1], palette.rim[2], palette.rim[3]);
-            }
           }
 
-          // Bottom deck layer (subtle third card)
-          const dBot = sdRoundedBox(u, v, 0.5, 0.77, 0.27, 0.032, 0.016);
-          if (dBot <= 0) {
-            blendOver(sample, 0, palette.muted[0], palette.muted[1], palette.muted[2], palette.muted[3]);
-          }
-
-          // Middle deck layer
-          const dMid = sdRoundedBox(u, v, 0.5, 0.67, 0.33, 0.036, 0.018);
-          if (dMid <= 0) {
-            blendOver(sample, 0, palette.secondary[0], palette.secondary[1], palette.secondary[2], palette.secondary[3]);
-          }
-
-          // Top primary deck card (outlined rounded rect)
-          const dTopOuter = sdRoundedBox(u, v, 0.5, 0.39, 0.37, 0.21, 0.065);
-          const dTopInner = sdRoundedBox(u, v, 0.5, 0.39, 0.305, 0.145, 0.032);
-          if (dTopOuter <= 0 && dTopInner >= 0) {
-            blendOver(sample, 0, palette.primary[0], palette.primary[1], palette.primary[2], palette.primary[3]);
-          }
-
-          // Minimal waveform bars inside the top card
-          const bars = [
-            [0.34, 0.045],
-            [0.42, 0.082],
-            [0.50, 0.062],
-            [0.58, 0.092],
-            [0.66, 0.048]
-          ];
-          for (let bi = 0; bi < bars.length; bi++) {
-            const [bx, bh] = bars[bi];
-            const dBar = sdRoundedBox(u, v, bx, 0.39, 0.02, bh, 0.012);
-            if (dBar <= 0) {
-              const col = bi === 3 && palette.accent ? palette.accent : palette.primary;
-              blendOver(sample, 0, col[0], col[1], col[2], col[3]);
-            }
-          }
-
-          // Optional small accent dot (top-right inside badge)
-          if (palette.dot) {
-            const dDot = sdCircle(u, v, 0.79, 0.21, 0.045);
-            if (dDot <= 0) {
-              blendOver(sample, 0, palette.dot[0], palette.dot[1], palette.dot[2], 255);
-            }
+          const gx = ((u - pad) / span) * 100;
+          const gy = ((v - pad) / span) * 100;
+          if (pointInSymbol(gx, gy)) {
+            blendOver(sample, 0, palette.fg[0], palette.fg[1], palette.fg[2], palette.fg[3]);
           }
 
           const w = sample[3] / 255;
@@ -183,58 +160,11 @@ function renderMark(size, palette) {
 }
 
 const SPECS = [
-  {
-    file: "icon-dark.png",
-    size: 23,
-    palette: {
-      primary: [226, 228, 233, 240],
-      secondary: [180, 184, 192, 185],
-      muted: [145, 148, 158, 125],
-      accent: [76, 178, 109, 255]
-    }
-  },
-  {
-    file: "icon-dark-rollover.png",
-    size: 23,
-    palette: {
-      primary: [255, 255, 255, 255],
-      secondary: [215, 218, 224, 220],
-      muted: [175, 180, 188, 165],
-      accent: [88, 194, 122, 255]
-    }
-  },
-  {
-    file: "icon-light.png",
-    size: 23,
-    palette: {
-      primary: [42, 44, 50, 235],
-      secondary: [72, 75, 84, 190],
-      muted: [110, 114, 124, 135],
-      accent: [42, 138, 76, 255]
-    }
-  },
-  {
-    file: "icon-light-rollover.png",
-    size: 23,
-    palette: {
-      primary: [16, 18, 22, 255],
-      secondary: [50, 54, 62, 220],
-      muted: [92, 96, 106, 165],
-      accent: [34, 128, 68, 255]
-    }
-  },
-  {
-    file: "logo-128.png",
-    size: 128,
-    palette: {
-      bg: [22, 22, 26, 255],
-      rim: [255, 255, 255, 28],
-      primary: [244, 244, 245, 255],
-      secondary: [180, 182, 190, 200],
-      muted: [114, 116, 126, 145],
-      accent: [76, 178, 109, 255]
-    }
-  }
+  { file: "icon-dark.png", size: 23, palette: { fg: [224, 226, 232, 235], pad: 0.14 } },
+  { file: "icon-dark-rollover.png", size: 23, palette: { fg: [255, 255, 255, 255], pad: 0.14 } },
+  { file: "icon-light.png", size: 23, palette: { fg: [34, 36, 42, 230], pad: 0.14 } },
+  { file: "icon-light-rollover.png", size: 23, palette: { fg: [10, 12, 16, 255], pad: 0.14 } },
+  { file: "logo-128.png", size: 128, palette: { bg: [14, 15, 18, 255], fg: [255, 255, 255, 255], pad: 0.24 } }
 ];
 
 for (const spec of SPECS) {
@@ -242,4 +172,4 @@ for (const spec of SPECS) {
   fs.writeFileSync(path.join(OUT_DIR, spec.file), buf);
 }
 
-console.log(`Generated ${SPECS.length} icons in assets/icons/.`);
+console.log(`Generated ${SPECS.length} monochrome icons in assets/icons/.`);
