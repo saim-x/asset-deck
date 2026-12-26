@@ -601,7 +601,7 @@ try {
   }, gridScope);
   await page.waitForSelector(".asset-window.view-grid .asset-card");
   await waitForImages();
-  await page.click(".asset-card >> nth=1");
+  await page.click(".asset-card >> nth=3");
   await page.mouse.move(10, 10);
   await page.waitForTimeout(120);
   await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "grid-view.png") });
