@@ -34,6 +34,16 @@ interface CepWindow extends Window {
 
 export interface MockBridge {
   folders?: string[];
+  dataDir?: string;
+  cacheStats?: {
+    totalBytes: number;
+    thumbBytes: number;
+    waveformBytes: number;
+    renderBytes: number;
+    thumbCount: number;
+    waveformCount: number;
+    renderCount: number;
+  };
   pickFolder?: () => Promise<string | null>;
   scanFolders?: (folders: string[]) => { items: unknown[]; folderMeta: unknown[] };
   evalScript?: (script: string) => string;
