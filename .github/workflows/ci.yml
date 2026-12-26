@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-linux:
+    name: Verify (ES3, Types, Unit, Playwright QA, ZXP)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history for privacy audit)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Privacy and secret leak audit (tracked files + git history)
+        run: node scripts/audit-privacy.mjs --history
+
+      - name: ExtendScript ES3 strict validation
+        run: npm run check:es3
+
+      - name: TypeScript type check
+        run: npm run check:types
+
+      - name: Build CEP bundle and verify <250KB budget
+        run: npm run build
+
+      - name: Run unit test suite
+        run: npm run test:unit
+
+      - name: Install Playwright Chromium
+        run: npx playwright-core install chromium --with-deps
+
+      - name: Run Playwright visual, interaction, and 10k perf QA
+        run: npm run test:e2e
+
+      - name: Build ZXP and cross-platform installer archives
+        run: npm run package
+
+  verify-windows:
+    name: Verify Windows Build & Packaging
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify ES3, Types, Build, Unit Tests, and Packaging on Windows
+        run: |
+          npm run check:es3
+          npm run check:types
+          npm run build
+          npm run test:unit
+          npm run package
+
+      - name: Validate Windows installer PowerShell syntax
+        shell: pwsh
+        run: |
+          $scripts = @("installers/windows/install.ps1", "installers/windows/uninstall.ps1", "scripts/sync-local.ps1")
+          foreach ($s in $scripts) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $s), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              Write-Error "Syntax errors in ${s}: $($errors -join '; ')"
+              exit 1
+            }
+          }
+          Write-Host "All PowerShell scripts parsed cleanly."
