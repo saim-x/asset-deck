@@ -1,6 +1,7 @@
 import type { AssetItem, TrimRange } from "../types";
 import type { StoragePaths } from "../state/config";
 import { ensureDirSync, getNodeBridge, hashString, toFileUrl } from "./platform";
+import { NATIVE_BROWSER_AUDIO_EXT } from "./scanner";
 import { DEFAULT_WAVEFORM_BINS, extractPeaksFromAudioBuffer } from "./waveform";
 
 const MAX_BUFFER_CACHE_COUNT = 12;
@@ -150,15 +151,18 @@ export class AudioEngine {
   private onProgress?: (info: AudioProgressInfo | null) => void;
   private onStateChange?: (playingKey: string) => void;
   private onDecoded?: (item: AssetItem, peaks: number[], duration: number) => void;
+  private resolveAudioProxy?: (item: AssetItem) => Promise<string | null>;
 
   constructor(callbacks?: {
     onProgress?: (info: AudioProgressInfo | null) => void;
     onStateChange?: (playingKey: string) => void;
     onDecoded?: (item: AssetItem, peaks: number[], duration: number) => void;
+    resolveAudioProxy?: (item: AssetItem) => Promise<string | null>;
   }) {
     this.onProgress = callbacks?.onProgress;
     this.onStateChange = callbacks?.onStateChange;
     this.onDecoded = callbacks?.onDecoded;
+    this.resolveAudioProxy = callbacks?.resolveAudioProxy;
   }
 
   getPlayingKey(): string {
@@ -358,7 +362,8 @@ export class AudioEngine {
     item: AssetItem,
     startSec: number,
     params: AudioPlaybackParams,
-    token: number
+    token: number,
+    sourcePathOverride?: string
   ): void {
     const el = document.createElement("audio");
     el.preload = "metadata";
@@ -408,7 +413,7 @@ export class AudioEngine {
       if (token === this.playToken) this.stop(false);
     };
 
-    el.src = toFileUrl(item.path);
+    el.src = toFileUrl(sourcePathOverride || item.path);
     const p = el.play();
     if (p && typeof p.catch === "function") {
       p.catch(() => {
@@ -458,6 +463,16 @@ export class AudioEngine {
     const token = ++this.playToken;
     this.playingKey = item.key;
     if (this.onStateChange) this.onStateChange(item.key);
+
+    // Exotic audio formats not natively decoded by Chromium (.wma, .ac3, .amr, .caf, 24-bit .aiff)
+    if (!NATIVE_BROWSER_AUDIO_EXT.has(item.ext) && this.resolveAudioProxy) {
+      const proxyPath = await this.resolveAudioProxy(item);
+      if (token !== this.playToken) return;
+      if (proxyPath) {
+        this.playStreamingFallback(item, startSec, params, token, proxyPath);
+        return;
+      }
+    }
 
     // Large audio files (>6 MB compressed or >24 MB WAV) stream via HTML5 <audio> with <5 MB RAM
     if (!shouldUseWebAudioDecode(item)) {
@@ -530,6 +545,13 @@ export class AudioEngine {
 
       this.tickProgress();
     } catch (err) {
+      if (token === this.playToken && this.resolveAudioProxy) {
+        const proxyPath = await this.resolveAudioProxy(item).catch(() => null);
+        if (token === this.playToken && proxyPath) {
+          this.playStreamingFallback(item, startSec, params, token, proxyPath);
+          return;
+        }
+      }
       if (token === this.playToken) {
         this.stop(false);
       }
