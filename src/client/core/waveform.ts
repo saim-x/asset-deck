@@ -116,7 +116,10 @@ export function drawWaveformCanvas(
   const drawH = Math.max(8, cssH - padY * 2);
   const midY = cssH * 0.5;
 
-  const progress = typeof opts.progress === "number" ? Math.max(0, Math.min(1, opts.progress)) : -1;
+  const progress =
+    typeof opts.progress === "number" && opts.progress >= 0
+      ? Math.min(1, opts.progress)
+      : -1;
   const hasTrim =
     typeof opts.inFrac === "number" &&
     typeof opts.outFrac === "number" &&
