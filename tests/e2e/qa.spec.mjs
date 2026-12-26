@@ -593,7 +593,7 @@ try {
   const scrollStats = await page.evaluate(async () => {
     const vp = document.getElementById("assetViewport");
     const spacer = document.getElementById("virtualSpacer");
-    const spacerH = parseInt(spacer.style.height || "0", 10);
+    const spacerH = Math.round(parseFloat(spacer.style.height || "0"));
     const maxScroll = vp.scrollHeight - vp.clientHeight;
     const counts = [];
     const frameTimes = [];
