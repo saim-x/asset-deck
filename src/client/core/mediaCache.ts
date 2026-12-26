@@ -3,6 +3,15 @@ import type { StoragePaths } from "../state/config";
 import { ensureDirSync, getNodeBridge, hashString, toFileUrl, type NodeBridge } from "./platform";
 import { PLAYABLE_VIDEO_EXT } from "./scanner";
 import { DEFAULT_WAVEFORM_BINS, extractPeaksFromAudioBuffer } from "./waveform";
+import { UNCOMPRESSED_AUDIO_EXT } from "./audioEngine";
+
+export const MAX_BG_COMPRESSED_AUDIO_BYTES = 4 * 1024 * 1024;    // 4 MB MP3/OGG/M4A (~3-4 min max)
+export const MAX_BG_UNCOMPRESSED_AUDIO_BYTES = 12 * 1024 * 1024; // 12 MB WAV/AIFF (~1.1 min max)
+export const MAX_BG_VIDEO_BYTES = 250 * 1024 * 1024;             // 250 MB max for auto video thumb
+const MAX_QUEUE_LENGTH = 36;
+const AUDIO_JOB_COOLDOWN_MS = 180;
+const VIDEO_JOB_COOLDOWN_MS = 280;
+const DECODE_CTX_RECYCLE_COUNT = 12;
 
 export interface CacheMetaEntry {
   key: string;
@@ -17,6 +26,34 @@ export interface CacheMetaEntry {
 
 export function makeMediaCacheKey(item: Pick<AssetItem, "key" | "size" | "mtime">): string {
   return hashString(item.key + "|" + item.size + "|" + Math.floor(item.mtime || 0));
+}
+
+/**
+ * Pure safety gate determining whether an asset may be decoded in the background queue.
+ * Prevents multi-GB PCM OOM spikes on long compressed MP3s (e.g. 40 MB–1 GB extended tracks)
+ * and avoids redundant decoding when a _Mister Horse Previews image already exists.
+ */
+export function isEligibleForBackgroundCache(
+  item: Pick<AssetItem, "kind" | "ext" | "size" | "poster" | "cachedThumb" | "peaks">
+): boolean {
+  if (!item || item.size <= 0) return false;
+
+  if (item.kind === "audio") {
+    if (item.peaks && item.peaks.length > 0) return false;
+    if (item.poster) return false; // Existing preview PNG is already instant; decode only on explicit play
+    const ext = (item.ext || "").toLowerCase();
+    const limit = UNCOMPRESSED_AUDIO_EXT.has(ext)
+      ? MAX_BG_UNCOMPRESSED_AUDIO_BYTES
+      : MAX_BG_COMPRESSED_AUDIO_BYTES;
+    return item.size <= limit;
+  }
+
+  if (item.kind === "video") {
+    if (item.poster || item.cachedThumb) return false;
+    return item.size <= MAX_BG_VIDEO_BYTES;
+  }
+
+  return false;
 }
 
 /**
@@ -40,6 +77,10 @@ export function planLruEviction(
     total -= e.bytes;
   }
   return evict;
+}
+
+function stripBom(s: string): string {
+  return s.charCodeAt(0) === 0xfeff ? s.slice(1) : s;
 }
 
 function getDirStats(nb: NodeBridge, dir: string): { bytes: number; count: number } {
@@ -96,9 +137,11 @@ export class MediaCacheManager {
   private enabled = true;
   private maxCacheMB = 500;
   private saveMetaTimer = 0;
-  private ffmpegChecked = false;
-  private ffmpegAvailable = false;
+  private ffmpegProbePromise: Promise<boolean> | null = null;
   private decodeCtx: AudioContext | null = null;
+  private decodeOpsSinceRecycle = 0;
+  private decodeIdleTimer = 0;
+  private sharedThumbCanvas: HTMLCanvasElement | null = null;
   private onItemUpdated?: (item: AssetItem) => void;
 
   constructor(paths: StoragePaths | null, onItemUpdated?: (item: AssetItem) => void, nbOverride?: NodeBridge | null) {
@@ -140,7 +183,7 @@ export class MediaCacheManager {
     const mp = this.getMetaPath();
     if (!this.nb || !mp || !this.nb.fs.existsSync(mp)) return;
     try {
-      const raw = JSON.parse(this.nb.fs.readFileSync(mp, "utf8")) as CacheMetaEntry[];
+      const raw = JSON.parse(stripBom(this.nb.fs.readFileSync(mp, "utf8"))) as CacheMetaEntry[];
       if (Array.isArray(raw)) {
         for (let i = 0; i < raw.length; i++) {
           const e = raw[i];
@@ -160,7 +203,7 @@ export class MediaCacheManager {
     this.saveMetaTimer = window.setTimeout(() => {
       this.saveMetaTimer = 0;
       this.flushMetaSync();
-    }, 600);
+    }, 1200);
   }
 
   flushMetaSync(): void {
@@ -175,9 +218,6 @@ export class MediaCacheManager {
     }
   }
 
-  /**
-   * Synchronously hydrates items with any already-cached thumbnails, dimensions, or durations.
-   */
   hydrateItems(items: AssetItem[]): void {
     if (!this.nb || !this.paths) return;
     for (let i = 0; i < items.length; i++) {
@@ -197,9 +237,6 @@ export class MediaCacheManager {
     }
   }
 
-  /**
-   * Loads cached waveform peaks lazily into memory for an audio asset.
-   */
   getPeaksSync(item: AssetItem): number[] | null {
     if (item.peaks && item.peaks.length > 0) return item.peaks;
     const hash = makeMediaCacheKey(item);
@@ -214,7 +251,7 @@ export class MediaCacheManager {
     const full = this.nb.path.join(this.paths.mediaCacheDir, entry.relFile);
     try {
       if (!this.nb.fs.existsSync(full)) return null;
-      const parsed = JSON.parse(this.nb.fs.readFileSync(full, "utf8")) as {
+      const parsed = JSON.parse(stripBom(this.nb.fs.readFileSync(full, "utf8"))) as {
         peaks?: number[];
         duration?: number;
       };
@@ -232,7 +269,7 @@ export class MediaCacheManager {
   }
 
   private rememberPeaks(hash: string, peaks: number[]): void {
-    if (this.peaksMemory.size >= 600) {
+    if (this.peaksMemory.size >= 400) {
       const oldest = this.peaksMemory.keys().next().value;
       if (oldest) this.peaksMemory.delete(oldest);
     }
@@ -251,7 +288,7 @@ export class MediaCacheManager {
       const relFile = this.nb.path.join("waveforms", hash + ".json");
       const full = this.nb.path.join(this.paths.mediaCacheDir, relFile);
       const body = JSON.stringify({ peaks, duration: Math.round(duration * 1000) / 1000 });
-      this.nb.fs.writeFileSync(full, body, "utf8");
+      this.nb.fs.promises.writeFile(full, body, "utf8").catch(() => {});
       this.meta.set(hash, {
         key: hash,
         kind: "waveform",
@@ -266,9 +303,6 @@ export class MediaCacheManager {
     }
   }
 
-  /**
-   * Enqueues visible items at high priority for background thumbnail / waveform extraction.
-   */
   enqueueVisible(items: AssetItem[]): void {
     if (!this.enabled) return;
     for (let i = items.length - 1; i >= 0; i--) {
@@ -277,7 +311,6 @@ export class MediaCacheManager {
       const hash = makeMediaCacheKey(it);
       if (this.failedHashes.has(hash)) continue;
       if (this.queuedHashes.has(hash)) {
-        // Move to front so visible viewport wins immediately
         const idx = this.queue.findIndex((q) => makeMediaCacheKey(q) === hash);
         if (idx > 0) {
           this.queue.splice(idx, 1);
@@ -288,26 +321,24 @@ export class MediaCacheManager {
       this.queuedHashes.add(hash);
       this.queue.unshift(it);
     }
-    if (this.queue.length > 240) {
-      const dropped = this.queue.splice(240);
+    if (this.queue.length > MAX_QUEUE_LENGTH) {
+      const dropped = this.queue.splice(MAX_QUEUE_LENGTH);
       for (const d of dropped) this.queuedHashes.delete(makeMediaCacheKey(d));
     }
     this.pump();
   }
 
   private needsGeneration(item: AssetItem): boolean {
-    if (item.size === 0) return false;
+    if (!isEligibleForBackgroundCache(item)) return false;
     const hash = makeMediaCacheKey(item);
     if (this.failedHashes.has(hash)) return false;
 
     if (item.kind === "audio") {
-      if (item.peaks && item.peaks.length > 0) return false;
       if (this.getPeaksSync(item)) return false;
-      return item.size <= 45 * 1024 * 1024; // avoid decoding huge multi-hour stems automatically
+      return true;
     }
 
     if (item.kind === "video") {
-      if (item.poster || item.cachedThumb) return false;
       const entry = this.meta.get(hash);
       if (entry && entry.kind === "thumb" && this.nb && this.paths) {
         const full = this.nb.path.join(this.paths.mediaCacheDir, entry.relFile);
@@ -322,23 +353,50 @@ export class MediaCacheManager {
     return false;
   }
 
+  private recycleDecodeContext(): void {
+    if (this.decodeIdleTimer) {
+      clearTimeout(this.decodeIdleTimer);
+      this.decodeIdleTimer = 0;
+    }
+    if (this.decodeCtx) {
+      const old = this.decodeCtx;
+      this.decodeCtx = null;
+      this.decodeOpsSinceRecycle = 0;
+      old.close().catch(() => {});
+    }
+  }
+
+  private scheduleDecodeIdleClose(): void {
+    if (this.decodeIdleTimer) clearTimeout(this.decodeIdleTimer);
+    this.decodeIdleTimer = window.setTimeout(() => {
+      this.decodeIdleTimer = 0;
+      this.recycleDecodeContext();
+    }, 4000);
+  }
+
   private pump(): void {
     if (this.running || this.paused || !this.enabled || this.queue.length === 0) return;
     this.running = true;
-
-    const scheduleNext = () => {
-      this.running = false;
-      if (!this.paused && this.enabled && this.queue.length > 0) {
-        window.setTimeout(() => this.pump(), 32);
-      }
-    };
 
     const item = this.queue.shift()!;
     const hash = makeMediaCacheKey(item);
     this.queuedHashes.delete(hash);
 
+    const cooldown = item.kind === "video" ? VIDEO_JOB_COOLDOWN_MS : AUDIO_JOB_COOLDOWN_MS;
+    const scheduleNext = () => {
+      this.running = false;
+      if (!this.paused && this.enabled && this.queue.length > 0) {
+        window.setTimeout(() => this.pump(), cooldown);
+      } else {
+        this.scheduleDecodeIdleClose();
+      }
+    };
+
     if (!this.needsGeneration(item)) {
-      scheduleNext();
+      this.running = false;
+      if (this.queue.length > 0 && !this.paused) {
+        window.setTimeout(() => this.pump(), 16);
+      }
       return;
     }
 
@@ -363,15 +421,25 @@ export class MediaCacheManager {
   private async generateAudioWaveform(item: AssetItem, hash: string): Promise<boolean> {
     if (!this.nb || !this.paths) return false;
     try {
-      const raw = this.nb.fs.readFileSync(item.path);
+      const raw = await this.nb.fs.promises.readFile(item.path);
       const arrBuf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
-      if (!this.decodeCtx) {
-        const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+
+      if (!this.decodeCtx || this.decodeOpsSinceRecycle >= DECODE_CTX_RECYCLE_COUNT) {
+        this.recycleDecodeContext();
+        const AC =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         this.decodeCtx = new AC();
       }
+
       const decoded = await this.decodeCtx.decodeAudioData(arrBuf);
+      this.decodeOpsSinceRecycle++;
       const peaks = extractPeaksFromAudioBuffer(decoded, DEFAULT_WAVEFORM_BINS);
       this.storePeaksForItem(item, peaks, decoded.duration);
+
+      if (this.decodeOpsSinceRecycle >= DECODE_CTX_RECYCLE_COUNT) {
+        this.recycleDecodeContext();
+      }
       return true;
     } catch {
       this.failedHashes.add(hash);
@@ -387,13 +455,21 @@ export class MediaCacheManager {
       if (okHtml5) return true;
     }
 
-    // Fallback to single-threaded ffmpeg if installed on PATH
-    if (this.hasFfmpeg()) {
+    if (await this.hasFfmpegAsync()) {
       return this.extractThumbViaFfmpeg(item, hash);
     }
 
     this.failedHashes.add(hash);
     return false;
+  }
+
+  private getSharedCanvas(width: number, height: number): HTMLCanvasElement {
+    if (!this.sharedThumbCanvas) {
+      this.sharedThumbCanvas = document.createElement("canvas");
+    }
+    if (this.sharedThumbCanvas.width !== width) this.sharedThumbCanvas.width = width;
+    if (this.sharedThumbCanvas.height !== height) this.sharedThumbCanvas.height = height;
+    return this.sharedThumbCanvas;
   }
 
   private extractThumbViaHtml5Video(item: AssetItem, hash: string): Promise<boolean> {
@@ -413,6 +489,9 @@ export class MediaCacheManager {
         settled = true;
         clearTimeout(timeoutId);
         try {
+          video.onloadedmetadata = null;
+          video.onseeked = null;
+          video.onerror = null;
           video.pause();
           video.removeAttribute("src");
           video.load();
@@ -422,7 +501,7 @@ export class MediaCacheManager {
         resolve(result);
       };
 
-      const timeoutId = window.setTimeout(() => cleanup(false), 6000);
+      const timeoutId = window.setTimeout(() => cleanup(false), 4500);
 
       video.onerror = () => cleanup(false);
 
@@ -442,17 +521,16 @@ export class MediaCacheManager {
           const vh = video.videoHeight || 180;
           const outW = 320;
           const outH = Math.max(90, Math.min(320, Math.round((vh / vw) * outW)));
-          const canvas = document.createElement("canvas");
-          canvas.width = outW;
-          canvas.height = outH;
+          const canvas = this.getSharedCanvas(outW, outH);
           const ctx = canvas.getContext("2d");
           if (!ctx) return cleanup(false);
+          ctx.clearRect(0, 0, outW, outH);
           ctx.drawImage(video, 0, 0, outW, outH);
 
-          let dataUrl = canvas.toDataURL("image/webp", 0.78);
+          let dataUrl = canvas.toDataURL("image/webp", 0.76);
           let ext = ".webp";
           if (!dataUrl.startsWith("data:image/webp")) {
-            dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+            dataUrl = canvas.toDataURL("image/jpeg", 0.78);
             ext = ".jpg";
           }
           const b64 = dataUrl.split(",")[1];
@@ -462,25 +540,28 @@ export class MediaCacheManager {
           ensureDirSync(nb, paths.thumbsDir);
           const relFile = nb.path.join("thumbs", hash + ext);
           const full = nb.path.join(paths.mediaCacheDir, relFile);
-          nb.fs.writeFileSync(full, buf);
+          nb.fs.promises
+            .writeFile(full, buf)
+            .then(() => {
+              item.cachedThumb = full;
+              if (isFinite(video.duration) && video.duration > 0) item.duration = video.duration;
+              item.width = vw;
+              item.height = vh;
 
-          item.cachedThumb = full;
-          if (isFinite(video.duration) && video.duration > 0) item.duration = video.duration;
-          item.width = vw;
-          item.height = vh;
-
-          this.meta.set(hash, {
-            key: hash,
-            kind: "thumb",
-            relFile,
-            bytes: buf.length,
-            atime: Date.now(),
-            duration: item.duration,
-            width: vw,
-            height: vh
-          });
-          this.scheduleSaveMeta();
-          cleanup(true);
+              this.meta.set(hash, {
+                key: hash,
+                kind: "thumb",
+                relFile,
+                bytes: buf.length,
+                atime: Date.now(),
+                duration: item.duration,
+                width: vw,
+                height: vh
+              });
+              this.scheduleSaveMeta();
+              cleanup(true);
+            })
+            .catch(() => cleanup(false));
         } catch {
           cleanup(false);
         }
@@ -490,20 +571,23 @@ export class MediaCacheManager {
     });
   }
 
-  private hasFfmpeg(): boolean {
-    if (this.ffmpegChecked) return this.ffmpegAvailable;
-    this.ffmpegChecked = true;
-    if (!this.nb) return false;
-    try {
-      const res = this.nb.cp.spawnSync("ffmpeg", ["-version"], {
-        stdio: "ignore",
-        timeout: 1500
-      });
-      this.ffmpegAvailable = res.status === 0;
-    } catch {
-      this.ffmpegAvailable = false;
+  private hasFfmpegAsync(): Promise<boolean> {
+    if (this.ffmpegProbePromise) return this.ffmpegProbePromise;
+    if (!this.nb) {
+      this.ffmpegProbePromise = Promise.resolve(false);
+      return this.ffmpegProbePromise;
     }
-    return this.ffmpegAvailable;
+    const nb = this.nb;
+    this.ffmpegProbePromise = new Promise((resolve) => {
+      try {
+        nb.cp.execFile("ffmpeg", ["-version"], { timeout: 2000 }, (err) => {
+          resolve(!err);
+        });
+      } catch {
+        resolve(false);
+      }
+    });
+    return this.ffmpegProbePromise;
   }
 
   private extractThumbViaFfmpeg(item: AssetItem, hash: string): Promise<boolean> {
@@ -614,6 +698,7 @@ export class MediaCacheManager {
     this.meta.clear();
     this.peaksMemory.clear();
     this.failedHashes.clear();
+    this.recycleDecodeContext();
     if (!this.nb || !this.paths) return;
     clearDirectoryFiles(this.nb, this.paths.thumbsDir);
     clearDirectoryFiles(this.nb, this.paths.waveformsDir);
