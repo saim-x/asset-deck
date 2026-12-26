@@ -19,12 +19,15 @@ import { chromium } from "playwright-core";
 
 const ROOT = process.cwd();
 const CLIENT_DIR = path.join(ROOT, "dist", "client");
-const SCREENSHOTS_DIR = path.join(ROOT, "docs", "screenshots");
 
 function getArg(flag) {
   const idx = process.argv.indexOf(flag);
   return idx >= 0 && idx + 1 < process.argv.length ? process.argv[idx + 1] : "";
 }
+
+const SCREENSHOTS_DIR = getArg("--out-dir")
+  ? path.resolve(getArg("--out-dir"))
+  : path.join(ROOT, "docs", "screenshots");
 
 const STATE_PATH = getArg("--state");
 const DISPLAY_DATA_DIR = getArg("--display-data-dir");
