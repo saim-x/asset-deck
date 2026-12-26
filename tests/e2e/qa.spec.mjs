@@ -500,6 +500,13 @@ try {
   await page.keyboard.press("Enter");
   assert.equal(await page.isHidden("#paletteOverlay"), true);
 
+  // Test Filter popover (trigger-anchored, Escape closes cleanly)
+  await page.click("#filterPopoverBtn");
+  await page.waitForSelector("#filterPopover:not([hidden])");
+  await assertNoHorizontalOverflow(page, "filter-popover");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.isHidden("#filterPopover"), true);
+
   // Test Settings Modal across all 4 tabs
   await page.click("#settingsBtn");
   await page.waitForSelector("#settingsOverlay:not([hidden])");
@@ -541,7 +548,7 @@ try {
   });
   await page.waitForSelector("#onboardingState:not([hidden])");
   const onboardText = await page.textContent(".onboarding-title");
-  assert.equal(onboardText?.trim(), "Add a folder or drop one here");
+  assert.equal(onboardText?.trim(), "Drop a folder here");
   if (WRITE_SCREENSHOTS) {
     await page.setViewportSize({ width: 860, height: 520 });
     await page.waitForTimeout(80);
