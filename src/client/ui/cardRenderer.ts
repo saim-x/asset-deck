@@ -28,6 +28,7 @@ export interface CardContext {
   onHoverAudioStop: (item: AssetItem) => void;
   onScrubAudio: (item: AssetItem, fraction: number) => void;
   onHoverActivity: (hovering: boolean) => void;
+  resolveVideoProxy?: (item: AssetItem) => Promise<string | null>;
 }
 
 export class HoverVideoController {
@@ -82,7 +83,13 @@ export class HoverVideoController {
     card: HTMLElement,
     thumb: HTMLElement,
     item: AssetItem,
-    opts: { mode: HoverMode; delayMs: number; unmuted: boolean; volumePct: number }
+    opts: {
+      mode: HoverMode;
+      delayMs: number;
+      unmuted: boolean;
+      volumePct: number;
+      resolveVideoProxy?: (item: AssetItem) => Promise<string | null>;
+    }
   ): void {
     this.stop();
     if (opts.mode === "off") return;
@@ -111,6 +118,19 @@ export class HoverVideoController {
         if (this.activeThumb !== thumb) return;
         this.mountVideo(thumb, item, opts);
       }, Math.max(0, opts.delayMs));
+    } else if (opts.resolveVideoProxy && (opts.mode === "loop" || !img)) {
+      // Non-HTML5 video (.wmv, .avi, .flv, .mxf, .mts): sprite sheet already handles instant scrub;
+      // in Loop mode (or when no sprite exists), lazily play a lightweight cached H.264 proxy.
+      this.hoverTimer = window.setTimeout(() => {
+        this.hoverTimer = 0;
+        if (this.activeThumb !== thumb) return;
+        opts.resolveVideoProxy!(item)
+          .then((proxyPath) => {
+            if (!proxyPath || this.activeThumb !== thumb) return;
+            this.mountVideo(thumb, item, opts, proxyPath, true);
+          })
+          .catch(() => {});
+      }, Math.max(90, opts.delayMs));
     }
   }
 
@@ -156,13 +176,21 @@ export class HoverVideoController {
   private mountVideo(
     thumb: HTMLElement,
     item: AssetItem,
-    opts: { mode: HoverMode; unmuted: boolean; volumePct: number }
+    opts: {
+      mode: HoverMode;
+      unmuted: boolean;
+      volumePct: number;
+      resolveVideoProxy?: (item: AssetItem) => Promise<string | null>;
+    },
+    sourcePathOverride?: string,
+    isProxy = false
   ): void {
     const vid = document.createElement("video");
     vid.className = "hover-video";
-    vid.src = toFileUrl(item.path);
+    vid.src = toFileUrl(sourcePathOverride || item.path);
     vid.playsInline = true;
-    vid.preload = opts.mode === "loop" ? "auto" : "metadata";
+    // Never buffer entire multi-hundred-MB videos into RAM during hover
+    vid.preload = opts.mode === "loop" && (isProxy || item.size <= 80 * 1024 * 1024) ? "auto" : "metadata";
 
     if (opts.mode === "loop") {
       vid.loop = true;
@@ -229,6 +257,16 @@ export class HoverVideoController {
         if (this.activeVideo === vid) {
           vid.remove();
           this.activeVideo = null;
+          // Fallback to cached ffmpeg proxy for codecs Chromium can't decode (e.g. ProRes .mov, HEVC .mkv)
+          if (!isProxy && opts.resolveVideoProxy && this.activeThumb === thumb) {
+            opts.resolveVideoProxy(item)
+              .then((proxyPath) => {
+                if (proxyPath && this.activeThumb === thumb) {
+                  this.mountVideo(thumb, item, opts, proxyPath, true);
+                }
+              })
+              .catch(() => {});
+          }
         }
       },
       { once: true }
@@ -491,7 +529,8 @@ export function createAssetCard(
         mode,
         delayMs: ctx.getHoverDelayMs(),
         unmuted: ctx.getHoverVideoAudio(),
-        volumePct: ctx.getVolume()
+        volumePct: ctx.getVolume(),
+        resolveVideoProxy: ctx.resolveVideoProxy
       });
     } else if (item.kind === "audio") {
       clearTimeout(audioHoverTimer);
@@ -574,7 +613,7 @@ export function updateAssetCard(
         });
       }
     }
-  } else if (item.kind === "video" && item.cachedThumb && !thumb.querySelector("img")) {
+  } else if ((item.kind === "video" || item.kind === "image") && item.cachedThumb && !thumb.querySelector("img")) {
     populateThumbMedia(thumb, item, ctx);
   }
 }
