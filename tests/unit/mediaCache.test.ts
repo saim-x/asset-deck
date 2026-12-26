@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  isEligibleForBackgroundCache,
   makeMediaCacheKey,
+  MAX_BG_COMPRESSED_AUDIO_BYTES,
+  MAX_BG_UNCOMPRESSED_AUDIO_BYTES,
+  MAX_BG_VIDEO_BYTES,
   planLruEviction,
   type CacheMetaEntry
 } from "../../src/client/core/mediaCache";
@@ -37,5 +41,118 @@ test("plans LRU eviction oldest-first until under byte cap", () => {
   assert.deepEqual(
     ev2.map((e) => e.key),
     ["a", "b"]
+  );
+});
+
+test("isEligibleForBackgroundCache enforces RAM-safe limits and skips pre-rendered previews", () => {
+  // Small raw audio without existing preview is eligible
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "audio",
+      ext: ".mp3",
+      size: 512 * 1024,
+      poster: ""
+    }),
+    true
+  );
+
+  // Audio with an existing _Mister Horse Previews PNG must NOT be decoded in background
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "audio",
+      ext: ".mp3",
+      size: 512 * 1024,
+      poster: "/pack/_Mister Horse Previews/whoosh.mp3.png"
+    }),
+    false
+  );
+
+  // Audio that already has peaks is skipped
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "audio",
+      ext: ".wav",
+      size: 1024 * 1024,
+      poster: "",
+      peaks: [10, 20, 30]
+    }),
+    false
+  );
+
+  // Oversized compressed audio (>4 MB MP3) and oversized WAV (>12 MB) are blocked from background PCM decode
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "audio",
+      ext: ".mp3",
+      size: MAX_BG_COMPRESSED_AUDIO_BYTES + 1,
+      poster: ""
+    }),
+    false
+  );
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "audio",
+      ext: ".mp3",
+      size: 41 * 1024 * 1024,
+      poster: ""
+    }),
+    false
+  );
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "audio",
+      ext: ".wav",
+      size: MAX_BG_UNCOMPRESSED_AUDIO_BYTES,
+      poster: ""
+    }),
+    true
+  );
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "audio",
+      ext: ".wav",
+      size: MAX_BG_UNCOMPRESSED_AUDIO_BYTES + 1,
+      poster: ""
+    }),
+    false
+  );
+
+  // Raw video without poster/cachedThumb is eligible up to 250 MB
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "video",
+      ext: ".mp4",
+      size: 8 * 1024 * 1024,
+      poster: ""
+    }),
+    true
+  );
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "video",
+      ext: ".mp4",
+      size: MAX_BG_VIDEO_BYTES + 1,
+      poster: ""
+    }),
+    false
+  );
+  assert.equal(
+    isEligibleForBackgroundCache({
+      kind: "video",
+      ext: ".mp4",
+      size: 8 * 1024 * 1024,
+      poster: "/pack/_Mister Horse Previews/clip.mp4.jpg"
+    }),
+    false
+  );
+
+  // Zero-byte or image assets are never background-decoded
+  assert.equal(
+    isEligibleForBackgroundCache({ kind: "audio", ext: ".mp3", size: 0, poster: "" }),
+    false
+  );
+  assert.equal(
+    isEligibleForBackgroundCache({ kind: "image", ext: ".png", size: 1024, poster: "/a.png" }),
+    false
   );
 });
