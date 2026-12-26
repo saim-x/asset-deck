@@ -7,9 +7,8 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="ambient-backdrop" aria-hidden="true"></div>
   <div class="app-shell" id="appShell">
-    <!-- Frosted Topbar -->
+    <!-- Quiet Topbar -->
     <header class="topbar">
       <div class="topbar-left">
         <button class="icon-btn" id="toggleSidebarBtn" title="Toggle sidebar (B)" aria-label="Toggle sidebar">
@@ -26,7 +25,7 @@
       </div>
 
       <div class="topbar-actions">
-        <button class="topbar-pill-btn" id="paletteBtn" title="Command palette (Ctrl+K)" aria-label="Open command palette">
+        <button class="ghost-btn topbar-cmd-btn" id="paletteBtn" title="Command palette (Ctrl+K)" aria-label="Open command palette">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="7"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -55,7 +54,7 @@
     </header>
 
     <div class="body-frame">
-      <!-- Frosted Sidebar -->
+      <!-- Quiet Sidebar -->
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-scroll">
           <button class="nav-item active" data-scope="folders">
@@ -99,20 +98,20 @@
             <span class="nav-count" id="countRecent">0</span>
           </button>
 
-          <div class="sidebar-divider"></div>
-          <div class="sidebar-section-row">
-            <span class="sidebar-section-label">Library</span>
-            <button class="mini-icon-btn" id="sidebarAddFolderBtn" title="Add folder" aria-label="Add folder">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-            </button>
+          <div class="sidebar-section">
+            <div class="sidebar-section-row">
+              <span class="sidebar-section-label">Library</span>
+              <button class="mini-icon-btn" id="sidebarAddFolderBtn" title="Add folder" aria-label="Add folder">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </button>
+            </div>
+            <div class="folder-tree" id="folderTree"></div>
           </div>
-          <div class="folder-tree" id="folderTree"></div>
 
-          <div class="sidebar-divider"></div>
-          <div id="collectionsSection">
+          <div class="sidebar-section" id="collectionsSection">
             <div class="sidebar-section-row">
               <span class="sidebar-section-label">Collections</span>
               <button class="mini-icon-btn" id="newCollectionBtn" title="New collection" aria-label="New collection">
@@ -128,8 +127,7 @@
             <div class="collections-list" id="collectionsList"></div>
           </div>
 
-          <div id="tagsSection" hidden>
-            <div class="sidebar-divider"></div>
+          <div class="sidebar-section" id="tagsSection" hidden>
             <div class="sidebar-section-row">
               <span class="sidebar-section-label">Tags</span>
             </div>
@@ -146,196 +144,228 @@
 
       <div class="sidebar-scrim" id="sidebarScrim"></div>
 
-      <!-- Inset Matte Obsidian Workspace -->
+      <!-- Single Flat Inset Matte Obsidian Workspace (Zero Nested Card Wrappers) -->
       <main class="workspace-well">
-        <section class="workspace-card">
-          <!-- Two-Tier Compact Toolbar -->
-          <div class="toolbar">
-            <div class="toolbar-row">
-              <button class="icon-btn back-btn" id="folderBackBtn" hidden title="Parent folder (Backspace)" aria-label="Go up">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="15 18 9 12 15 6"></polyline>
-                </svg>
-              </button>
+        <!-- Minimal Two-Row Toolbar -->
+        <div class="toolbar">
+          <div class="toolbar-row">
+            <button class="icon-btn back-btn" id="folderBackBtn" hidden title="Parent folder (Backspace)" aria-label="Go up">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
 
-              <div class="search-box">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="11" cy="11" r="7"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-                <input type="text" id="searchInput" placeholder="Search" autocomplete="off" spellcheck="false" />
-                <button class="search-clear" id="searchClear" title="Clear search" aria-label="Clear search" hidden>×</button>
-                <kbd class="kbd">/</kbd>
-              </div>
-
-              <div class="segmented" id="typeTabs" role="tablist">
-                <button class="seg-btn active" data-type="all">All</button>
-                <button class="seg-btn" data-type="audio">Audio</button>
-                <button class="seg-btn" data-type="video">Video</button>
-                <button class="seg-btn" data-type="image">Image</button>
-              </div>
-
-              <span class="result-count" id="resultCount">0</span>
+            <div class="search-box">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input type="text" id="searchInput" placeholder="Search" autocomplete="off" spellcheck="false" />
+              <button class="search-clear" id="searchClear" title="Clear search" aria-label="Clear search" hidden>×</button>
+              <kbd class="kbd">/</kbd>
             </div>
 
-            <div class="toolbar-row toolbar-sub">
-              <nav class="crumbs" id="breadcrumb" aria-label="Location">
-                <button class="crumb-btn" id="crumbHomeBtn">Folders</button>
-                <span class="crumb-trail" id="crumbTrail"></span>
-              </nav>
-
-              <div class="toolbar-right">
-                <select class="select-control" id="extFilter" title="Format filter" aria-label="Format">
-                  <option value="all">Format</option>
-                </select>
-                <select class="select-control" id="durationFilter" title="Duration filter" aria-label="Duration">
-                  <option value="all">Duration</option>
-                  <option value="short">&lt; 2s</option>
-                  <option value="medium">2–10s</option>
-                  <option value="long">10–60s</option>
-                  <option value="xlong">&gt; 60s</option>
-                </select>
-                <button class="toggle-btn" id="starredFilterBtn" title="Starred only">Starred</button>
-                <select class="select-control" id="sortSelect" title="Sort order" aria-label="Sort">
-                  <option value="name-asc">Name</option>
-                  <option value="name-desc">Name ↓</option>
-                  <option value="size-desc">Size</option>
-                  <option value="mtime-desc">Newest</option>
-                  <option value="duration-asc">Shortest</option>
-                  <option value="duration-desc">Longest</option>
-                </select>
-                <button class="toggle-btn active" id="hoverModeBtn" title="Cycle hover preview mode (Scrub / Loop / Off)">Scrub</button>
-                <button class="toggle-btn" id="hoverAudioBtn" title="Hover video audio (M)" aria-label="Toggle hover video audio">Sound</button>
-                <button class="toggle-btn" id="nestedToggle" title="Include subfolder items">Nested</button>
-                <input type="range" class="size-slider" id="sizeSlider" min="116" max="248" step="4" value="164" title="Card scale" aria-label="Card scale" />
-                <div class="segmented segmented-sm" id="viewModes">
-                  <button class="seg-btn" data-view="grid" title="Grid view" aria-label="Grid view">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                      <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-                      <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-                      <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-                      <rect x="14" y="14" width="7" height="7" rx="1"></rect>
-                    </svg>
-                  </button>
-                  <button class="seg-btn active" data-view="hybrid" title="Compact view" aria-label="Compact view">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                      <rect x="3" y="4" width="7" height="6" rx="1"></rect>
-                      <line x1="13" y1="6" x2="21" y2="6"></line>
-                      <line x1="13" y1="9" x2="18" y2="9"></line>
-                      <rect x="3" y="14" width="7" height="6" rx="1"></rect>
-                      <line x1="13" y1="16" x2="21" y2="16"></line>
-                      <line x1="13" y1="19" x2="18" y2="19"></line>
-                    </svg>
-                  </button>
-                  <button class="seg-btn" data-view="list" title="List view" aria-label="List view">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                      <line x1="4" y1="6" x2="20" y2="6"></line>
-                      <line x1="4" y1="12" x2="20" y2="12"></line>
-                      <line x1="4" y1="18" x2="20" y2="18"></line>
-                    </svg>
-                  </button>
-                </div>
-              </div>
+            <div class="segmented" id="typeTabs" role="tablist">
+              <button class="seg-btn active" data-type="all">All</button>
+              <button class="seg-btn" data-type="audio">Audio</button>
+              <button class="seg-btn" data-type="video">Video</button>
+              <button class="seg-btn" data-type="image">Image</button>
             </div>
+
+            <span class="result-count" id="resultCount">0</span>
           </div>
 
-          <!-- Virtualized Asset Viewport -->
-          <div class="asset-viewport" id="assetViewport">
-            <div class="subfolder-section" id="subfolderSection" hidden>
-              <div class="subfolder-grid" id="subfolderGrid"></div>
-            </div>
+          <div class="toolbar-row toolbar-sub">
+            <nav class="crumbs" id="breadcrumb" aria-label="Location">
+              <button class="crumb-btn" id="crumbHomeBtn">Folders</button>
+              <span class="crumb-trail" id="crumbTrail"></span>
+            </nav>
 
-            <div class="virtual-spacer" id="virtualSpacer">
-              <div class="asset-window view-hybrid" id="virtualWindow" role="listbox" aria-label="Assets"></div>
-            </div>
+            <div class="toolbar-right">
+              <select class="flat-select" id="sortSelect" title="Sort" aria-label="Sort">
+                <option value="name-asc">Name</option>
+                <option value="name-desc">Name ↓</option>
+                <option value="size-desc">Size</option>
+                <option value="mtime-desc">Newest</option>
+                <option value="duration-asc">Shortest</option>
+                <option value="duration-desc">Longest</option>
+              </select>
 
-            <!-- First-run Onboarding Empty State (0 folders configured) -->
-            <div class="onboarding-state" id="onboardingState" hidden>
-              <div class="onboarding-box" id="onboardingDropZone">
-                <div class="onboarding-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                    <line x1="12" y1="11" x2="12" y2="17"></line>
-                    <line x1="9" y1="14" x2="15" y2="14"></line>
+              <button class="ghost-btn filter-trigger" id="filterPopoverBtn" title="Filters and preview options" aria-label="Filters">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="4" y1="6" x2="20" y2="6"></line>
+                  <line x1="7" y1="12" x2="17" y2="12"></line>
+                  <line x1="10" y1="18" x2="14" y2="18"></line>
+                </svg>
+                <span>Filters</span>
+                <span class="filter-dot" id="filterDot" hidden></span>
+              </button>
+
+              <input type="range" class="hairline-slider size-slider" id="sizeSlider" min="116" max="248" step="4" value="164" title="Scale" aria-label="Card scale" />
+
+              <div class="view-group" id="viewModes">
+                <button class="view-icon-btn" data-view="grid" title="Grid" aria-label="Grid view">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1"></rect>
                   </svg>
-                </div>
-                <div class="onboarding-title">Add a folder or drop one here</div>
-                <div class="onboarding-sub">Index local sound effects, overlays, footage, and images with zero item limits</div>
-                <button class="primary-cta" id="onboardingAddBtn" type="button">Add folder</button>
+                </button>
+                <button class="view-icon-btn active" data-view="hybrid" title="Compact" aria-label="Compact view">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <rect x="3" y="4" width="7" height="6" rx="1"></rect>
+                    <line x1="13" y1="6" x2="21" y2="6"></line>
+                    <line x1="13" y1="9" x2="18" y2="9"></line>
+                    <rect x="3" y="14" width="7" height="6" rx="1"></rect>
+                    <line x1="13" y1="16" x2="21" y2="16"></line>
+                    <line x1="13" y1="19" x2="18" y2="19"></line>
+                  </svg>
+                </button>
+                <button class="view-icon-btn" data-view="list" title="List" aria-label="List view">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <line x1="4" y1="6" x2="20" y2="6"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="18" x2="20" y2="18"></line>
+                  </svg>
+                </button>
               </div>
             </div>
+          </div>
+        </div>
 
-            <!-- Quiet Empty Results State -->
-            <div class="empty-state" id="emptyState" hidden>
-              <div class="empty-title" id="emptyTitle">No results</div>
+        <!-- Virtualized Asset Viewport -->
+        <div class="asset-viewport" id="assetViewport">
+          <div class="subfolder-section" id="subfolderSection" hidden>
+            <div class="subfolder-grid" id="subfolderGrid"></div>
+          </div>
+
+          <div class="virtual-spacer" id="virtualSpacer">
+            <div class="asset-window view-hybrid" id="virtualWindow" role="listbox" aria-label="Assets"></div>
+          </div>
+
+          <!-- First-Run Empty State (Directly on Canvas — Zero Dashed Box or Fluff Text) -->
+          <div class="onboarding-state" id="onboardingState" hidden>
+            <div class="onboarding-inner" id="onboardingDropZone">
+              <svg class="onboarding-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                <line x1="12" y1="11" x2="12" y2="17"></line>
+                <line x1="9" y1="14" x2="15" y2="14"></line>
+              </svg>
+              <div class="onboarding-title">Drop a folder here</div>
+              <button class="primary-cta" id="onboardingAddBtn" type="button">Add folder</button>
             </div>
           </div>
 
-          <!-- Audition & Insert Dock -->
-          <footer class="dock" id="dock">
-            <div class="dock-left">
-              <button class="dock-play-btn" id="dockPlayBtn" title="Play or pause (Space)" disabled aria-label="Play or pause">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="6 4 20 12 6 20 6 4"></polygon>
-                </svg>
-              </button>
-              <div class="dock-info">
-                <div class="dock-name-row">
-                  <div class="dock-name" id="dockName">No selection</div>
-                  <span class="dock-chip" id="dockBadge" hidden></span>
-                </div>
-                <div class="dock-meta-row">
-                  <span class="dock-meta" id="dockMeta"></span>
-                  <div class="dock-scrubber" id="dockScrubber" title="Click to scrub; drag handles to trim In/Out">
-                    <canvas class="dock-wave-canvas" id="dockWaveCanvas"></canvas>
-                    <div class="dock-progress-track">
-                      <div class="dock-progress-fill" id="dockProgressFill"></div>
-                    </div>
-                    <div class="trim-handle trim-in" id="trimInHandle" title="Drag In point ([)"></div>
-                    <div class="trim-handle trim-out" id="trimOutHandle" title="Drag Out point (])"></div>
+          <!-- Quiet Empty Results State -->
+          <div class="empty-state" id="emptyState" hidden>
+            <div class="empty-title" id="emptyTitle">No results</div>
+          </div>
+        </div>
+
+        <!-- Flat Hairline Audition & Insert Dock (Zero Box-Inside-Box Chrome) -->
+        <footer class="dock" id="dock">
+          <div class="dock-left">
+            <button class="dock-play-btn" id="dockPlayBtn" title="Play or pause (Space)" disabled aria-label="Play or pause">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="6 4 20 12 6 20 6 4"></polygon>
+              </svg>
+            </button>
+            <div class="dock-info">
+              <div class="dock-name-row">
+                <div class="dock-name" id="dockName">No selection</div>
+                <span class="dock-chip" id="dockBadge" hidden></span>
+              </div>
+              <div class="dock-meta-row">
+                <span class="dock-meta" id="dockMeta"></span>
+                <div class="dock-scrubber" id="dockScrubber" title="Click to scrub; drag edges to trim In/Out">
+                  <canvas class="dock-wave-canvas" id="dockWaveCanvas"></canvas>
+                  <div class="dock-progress-track">
+                    <div class="dock-progress-fill" id="dockProgressFill"></div>
                   </div>
-                  <button class="trim-reset-btn" id="trimResetBtn" title="Clear In/Out trim (\)" aria-label="Clear trim" hidden>×</button>
+                  <div class="trim-handle trim-in" id="trimInHandle" title="Drag In point ([)"></div>
+                  <div class="trim-handle trim-out" id="trimOutHandle" title="Drag Out point (])"></div>
                 </div>
+                <button class="trim-reset-btn" id="trimResetBtn" title="Clear trim (\)" aria-label="Clear trim" hidden>×</button>
               </div>
             </div>
+          </div>
 
-            <div class="dock-controls">
-              <label class="param" title="Preview and insert volume">
-                <span>Vol</span>
-                <input type="range" id="volSlider" min="0" max="200" step="5" value="100" />
-                <span class="param-val" id="volVal">100%</span>
-              </label>
+          <div class="dock-controls">
+            <label class="inline-param" title="Volume">
+              <span>Vol</span>
+              <input type="range" class="hairline-slider" id="volSlider" min="0" max="200" step="5" value="100" />
+              <span class="param-val" id="volVal">100%</span>
+            </label>
 
-              <label class="param" title="Pitch in semitones (baked to WAV on insert)">
-                <span>Pitch</span>
-                <input type="range" id="pitchSlider" min="-12" max="12" step="1" value="0" />
-                <span class="param-val" id="pitchVal">0</span>
-              </label>
+            <label class="inline-param" title="Pitch in semitones">
+              <span>Pitch</span>
+              <input type="range" class="hairline-slider" id="pitchSlider" min="-12" max="12" step="1" value="0" />
+              <span class="param-val" id="pitchVal">0</span>
+            </label>
 
-              <button class="toggle-btn" id="reverseBtn" title="Reverse audio (baked to WAV on insert)">Rev</button>
-              <button class="toggle-btn" id="loopBtn" title="Loop audio audition">Loop</button>
-              <button class="toggle-btn active" id="withAudioBtn" title="Include linked video audio">Audio</button>
-              <button class="toggle-btn" id="insertModeBtn" title="Overwrite or Ripple insert">Over</button>
-              <button class="toggle-btn active" id="freeTrackBtn" title="Safe free track or targeted track">Safe</button>
-              <button class="toggle-btn" id="batchLayoutBtn" title="Sequential or stacked batch insert" hidden>Seq</button>
+            <span class="dock-sep" aria-hidden="true"></span>
 
-              <button class="icon-btn" id="paramsResetBtn" title="Reset volume, pitch, reverse, and trim" aria-label="Reset parameters">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="1 4 1 10 7 10"></polyline>
-                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-                </svg>
-              </button>
+            <button class="ghost-toggle" id="reverseBtn" title="Reverse audio">Rev</button>
+            <button class="ghost-toggle" id="loopBtn" title="Loop audio">Loop</button>
+            <button class="ghost-toggle active" id="withAudioBtn" title="Include video audio">Audio</button>
+            <button class="ghost-toggle" id="insertModeBtn" title="Overwrite or Ripple insert">Over</button>
+            <button class="ghost-toggle active" id="freeTrackBtn" title="Safe free track or targeted track">Safe</button>
+            <button class="ghost-toggle" id="batchLayoutBtn" title="Sequential or stacked batch" hidden>Seq</button>
 
-              <button class="primary-cta" id="insertBtn" disabled title="Insert at playhead (Enter)">Insert</button>
-            </div>
-          </footer>
-        </section>
+            <button class="icon-btn" id="paramsResetBtn" title="Reset parameters" aria-label="Reset parameters">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1 4 1 10 7 10"></polyline>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+              </svg>
+            </button>
 
-        <!-- Drag-and-Drop Overlay -->
+            <button class="primary-cta" id="insertBtn" disabled title="Insert at playhead (Enter)">Insert</button>
+          </div>
+        </footer>
+
+        <!-- Drag-and-Drop Subtle Edge Indicator -->
         <div class="drop-overlay" id="dropOverlay" hidden>
-          <div class="drop-overlay-card">Drop folder to add to Asset Deck</div>
+          <div class="drop-overlay-label">Drop folder to link</div>
         </div>
       </main>
+    </div>
+  </div>
+
+  <!-- Trigger-Anchored Filter & Preview Popover -->
+  <div class="popover-panel" id="filterPopover" hidden>
+    <div class="popover-row">
+      <span class="popover-label">Format</span>
+      <select class="flat-select" id="extFilter" aria-label="Format">
+        <option value="all">Any</option>
+      </select>
+    </div>
+    <div class="popover-row">
+      <span class="popover-label">Duration</span>
+      <select class="flat-select" id="durationFilter" aria-label="Duration">
+        <option value="all">Any</option>
+        <option value="short">&lt; 2s</option>
+        <option value="medium">2–10s</option>
+        <option value="long">10–60s</option>
+        <option value="xlong">&gt; 60s</option>
+      </select>
+    </div>
+    <div class="popover-sep"></div>
+    <div class="popover-row">
+      <span class="popover-label">Hover preview</span>
+      <button class="ghost-toggle active" id="hoverModeBtn" type="button">Scrub</button>
+    </div>
+    <div class="popover-row">
+      <span class="popover-label">Hover sound</span>
+      <button class="ghost-toggle" id="hoverAudioBtn" type="button">Off</button>
+    </div>
+    <div class="popover-row">
+      <span class="popover-label">Starred only</span>
+      <button class="ghost-toggle" id="starredFilterBtn" type="button">Off</button>
+    </div>
+    <div class="popover-row">
+      <span class="popover-label">Subfolder items</span>
+      <button class="ghost-toggle" id="nestedToggle" type="button">Off</button>
     </div>
   </div>
 
@@ -352,7 +382,7 @@
     <button class="ctx-item" data-action="copy">Copy path</button>
   </div>
 
-  <!-- Inline Tag / Collection Quick Popover -->
+  <!-- Inline Tag / Collection Quick Dialog -->
   <div class="modal-overlay" id="quickDialogOverlay" hidden>
     <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="quickDialogTitle">
       <div class="modal-header">
@@ -363,7 +393,7 @@
     </div>
   </div>
 
-  <!-- Instant Command Palette (Ctrl/Cmd+K — zero animation by design) -->
+  <!-- Instant Command Palette (Ctrl/Cmd+K — zero animation) -->
   <div class="palette-overlay" id="paletteOverlay" hidden>
     <div class="palette-card" role="dialog" aria-modal="true" aria-label="Command palette">
       <div class="palette-input-row">
@@ -371,7 +401,7 @@
           <circle cx="11" cy="11" r="7"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <input type="text" id="paletteInput" placeholder="Jump to folder, collection, recent asset, or command" autocomplete="off" spellcheck="false" />
+        <input type="text" id="paletteInput" placeholder="Jump to folder, collection, or command" autocomplete="off" spellcheck="false" />
         <kbd class="kbd">Esc</kbd>
       </div>
       <div class="palette-list" id="paletteList"></div>
