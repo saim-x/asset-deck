@@ -1943,7 +1943,7 @@ import { svgFolder } from "./ui/icons";
 
     window.addEventListener("focus", () => {
       const now = Date.now();
-      if (now - lastBgScanAt < 3000) return;
+      if (now - lastBgScanAt < 15000) return;
       lastBgScanAt = now;
       scanAllFolders({ silent: true });
     });
