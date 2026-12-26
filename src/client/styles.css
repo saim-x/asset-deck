@@ -1083,7 +1083,11 @@ input:focus-visible {
 .asset-thumb.is-audio img {
   object-fit: contain;
   padding: 4px;
-  filter: invert(0.88) hue-rotate(175deg) saturate(0.85);
+  opacity: 0.62;
+}
+
+.asset-card.selected .asset-thumb.is-audio img,
+.asset-card.playing .asset-thumb.is-audio img {
   opacity: 0.88;
 }
 
