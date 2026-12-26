@@ -23,7 +23,7 @@ try {
     New-Item -ItemType Directory -Force -Path $AppLocalDir | Out-Null
     $PointerPath = Join-Path $AppLocalDir "config.json"
     $payload = @{ dataDir = $DataDir } | ConvertTo-Json
-    Set-Content -Path $PointerPath -Value $payload -Encoding UTF8
+    [System.IO.File]::WriteAllText($PointerPath, $payload, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host "Configured storage pointer -> $DataDir" -ForegroundColor Green
   }
 } finally {
