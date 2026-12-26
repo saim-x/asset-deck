@@ -362,7 +362,8 @@ const musicSub = allSubs.find((s) => /music/i.test(s.dirRel) && s.audio >= 20)
   || allSubs.filter((s) => s.audio >= 20).sort((a, b) => b.audio - a.audio)[0];
 const sfxSub = allSubs.find((s) => /sound effects/i.test(s.dirRel) && s.audio >= 20)
   || allSubs.filter((s) => s.audio >= 20).sort((a, b) => b.audio - a.audio)[0];
-const videoSub = allSubs.find((s) => /green screen/i.test(s.dirRel) && s.video >= 20)
+const videoSub = allSubs.find((s) => /meme videos|videos/i.test(s.dirRel) && s.video >= 12)
+  || allSubs.find((s) => /trending|overlays/i.test(s.dirRel) && s.video >= 12)
   || allSubs.filter((s) => s.video >= 12).sort((a, b) => b.video - a.video)[0];
 
 const warmTargets = new Map();
@@ -577,7 +578,22 @@ try {
   await page.waitForTimeout(120);
   await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "hero-compact.png") });
 
-  // 2. Grid View — real video folder (Green Screen / Meme Videos with real .mp4/.wmv/.avi video frames)
+  // 2. Command Palette (Ctrl+K) over real library (keeping clean audio dock selection)
+  await page.keyboard.press("Control+k");
+  await page.waitForSelector("#paletteOverlay:not([hidden])");
+  await page.keyboard.type("meme");
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "command-palette.png") });
+  await page.keyboard.press("Escape");
+
+  // 3. Settings -> Storage tab showing configured secondary drive & real cache telemetry
+  await page.click("#settingsBtn");
+  await page.waitForSelector("#settingsOverlay:not([hidden])");
+  await page.waitForTimeout(220);
+  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "settings-storage.png") });
+  await page.keyboard.press("Escape");
+
+  // 4. Grid View — real video folder with real diverse frames (.mp4/.wmv/.avi)
   const gridScope = videoSub ? videoSub.scope : "all";
   await page.evaluate((sc) => {
     window.__ASSET_DECK_PERF__.setView("grid");
@@ -585,31 +601,10 @@ try {
   }, gridScope);
   await page.waitForSelector(".asset-window.view-grid .asset-card");
   await waitForImages();
-  await page.click(".asset-card >> nth=0");
+  await page.click(".asset-card >> nth=1");
   await page.mouse.move(10, 10);
   await page.waitForTimeout(120);
   await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "grid-view.png") });
-
-  // 3. Command Palette (Ctrl+K) over real library
-  await page.evaluate((sc) => {
-    window.__ASSET_DECK_PERF__.setView("hybrid");
-    window.__ASSET_DECK_PERF__.setScope(sc);
-  }, heroScope);
-  await page.waitForSelector(".asset-card");
-  await waitForImages();
-  await page.keyboard.press("Control+k");
-  await page.waitForSelector("#paletteOverlay:not([hidden])");
-  await page.keyboard.type("green");
-  await page.waitForTimeout(100);
-  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "command-palette.png") });
-  await page.keyboard.press("Escape");
-
-  // 4. Settings -> Storage tab showing configured secondary drive & real cache telemetry
-  await page.click("#settingsBtn");
-  await page.waitForSelector("#settingsOverlay:not([hidden])");
-  await page.waitForTimeout(220);
-  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "settings-storage.png") });
-  await page.keyboard.press("Escape");
 
   // 5. Narrow Dock (360x640) — real SFX folder in narrow docked Premiere Pro column
   const narrowScope = sfxSub ? sfxSub.scope : heroScope;
