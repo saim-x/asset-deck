@@ -141,9 +141,9 @@ Measured locally with our automated Playwright QA harness and build verifier:
 
 | Metric | Measured Result |
 | --- | --- |
-| Built CEP extension bundle (`dist/`) | **214.0 KB** (includes 29.4 KB offline Instrument Sans font) |
-| Release `.zxp` archive | **80.8 KB** |
-| Cold boot latency | **~62 ms** |
+| Built CEP extension bundle (`dist/`) | **212.1 KB** (includes 29.4 KB offline Instrument Sans font) |
+| Release `.zxp` archive | **80.5 KB** |
+| Cold boot latency | **~57 ms** |
 | External network requests | **0** (100% offline) |
 | 10,000-item mounted DOM nodes | **30–39 cards max** (windowed virtualization) |
 | 10,000-item scroll frame step | **~15 ms avg** |
