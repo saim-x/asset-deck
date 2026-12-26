@@ -284,25 +284,25 @@ function buildMockInitScript(baseUrl) {
         return { items, folderMeta };
       }
 
-      function buildTenThousand() {
+      function buildHundredThousand() {
         const words = ["Whoosh", "Impact", "Riser", "Glitch", "Film", "Burn", "Camera", "Click", "Boom", "Swoosh"];
-        const kinds = ["audio", "video", "image"];
-        const exts = [".wav", ".mp4", ".png"];
+        const kinds = ["audio", "video", "video", "image"];
+        const exts = [".wav", ".mp4", ".wmv", ".png"];
         const items = [];
-        for (let i = 0; i < 10000; i++) {
+        for (let i = 0; i < 100000; i++) {
           const w1 = words[i % words.length];
           const w2 = words[Math.floor(i / words.length) % words.length];
-          const kIdx = i % 3;
+          const kIdx = i % 4;
           const kind = kinds[kIdx];
           const ext = exts[kIdx];
           items.push(makeItem({
-            logicalPath: "/mega/Pack_" + (i % 20) + "/" + w1 + " " + w2 + " " + String(i).padStart(5, "0") + ext,
-            name: w1 + " " + w2 + " " + String(i).padStart(5, "0"),
+            logicalPath: "/mega/Pack_" + (i % 40) + "/" + w1 + " " + w2 + " " + String(i).padStart(6, "0") + ext,
+            name: w1 + " " + w2 + " " + String(i).padStart(6, "0"),
             ext,
             kind,
             rootIdx: 0,
             rootName: "Mega Library",
-            dirRel: "Pack_" + (i % 20),
+            dirRel: "Pack_" + (i % 40),
             size: 100000 + (i % 50) * 12000,
             duration: kind === "image" ? undefined : 1.2 + (i % 15) * 0.6,
             poster: kind === "video" ? THUMBS.burn : kind === "image" ? THUMBS.grid : "",
@@ -310,7 +310,7 @@ function buildMockInitScript(baseUrl) {
           }));
         }
         const folderMeta = [
-          { root: "/mega", name: "Mega Library", count: 10000, missing: false, audio: 3334, video: 3333, image: 3333 }
+          { root: "/mega", name: "Mega Library", count: 100000, missing: false, audio: 25000, video: 50000, image: 25000 }
         ];
         return { items, folderMeta };
       }
@@ -333,7 +333,7 @@ function buildMockInitScript(baseUrl) {
           if (!folders || folders.length === 0) return { items: [], folderMeta: [] };
           if (window.__DATASET_MODE__ === "worst") return buildWorstCase();
           if (window.__DATASET_MODE__ === "single") return buildSingle();
-          if (window.__DATASET_MODE__ === "10k") return buildTenThousand();
+          if (window.__DATASET_MODE__ === "100k") return buildHundredThousand();
           return buildDemo();
         },
         evalScript: (script) => {
@@ -581,17 +581,19 @@ try {
   await assertNoHorizontalOverflow(page, "worst-case-340x500");
   await page.setViewportSize({ width: 1040, height: 680 });
 
-  // 6. 10,000-Item Virtualization & Search Performance Benchmark
+  // 6. 100,000-Item Virtualization, Scroll Compression & Search Performance Benchmark
   await page.evaluate(() => {
-    window.__DATASET_MODE__ = "10k";
+    window.__DATASET_MODE__ = "100k";
     window.__ASSET_DECK_PERF__.reloadFromMock(["/mega"]);
   });
-  await page.waitForFunction(() => window.__ASSET_DECK_PERF__.getAllCount() === 10000);
+  await page.waitForFunction(() => window.__ASSET_DECK_PERF__.getAllCount() === 100000);
   const mountedTop = await page.evaluate(() => window.__ASSET_DECK_PERF__.getMountedCards());
   assert.ok(mountedTop > 0 && mountedTop <= 100, `Expected <= 100 mounted cards at top, got ${mountedTop}`);
 
   const scrollStats = await page.evaluate(async () => {
     const vp = document.getElementById("assetViewport");
+    const spacer = document.getElementById("virtualSpacer");
+    const spacerH = parseInt(spacer.style.height || "0", 10);
     const maxScroll = vp.scrollHeight - vp.clientHeight;
     const counts = [];
     const frameTimes = [];
@@ -604,13 +606,23 @@ try {
       last = now;
       counts.push(window.__ASSET_DECK_PERF__.getMountedCards());
     }
+    const lastCardText = Array.from(document.querySelectorAll(".asset-card .asset-name"))
+      .map((el) => el.textContent || "")
+      .join(" | ");
     const avgMs = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
-    return { maxMounted: Math.max(...counts), avgFrameMs: Math.round(avgMs * 10) / 10 };
+    return {
+      spacerH,
+      maxMounted: Math.max(...counts),
+      avgFrameMs: Math.round(avgMs * 10) / 10,
+      reachedEnd: lastCardText.includes("099999")
+    };
   });
+  assert.ok(scrollStats.spacerH <= 8_000_000, `Spacer height exceeded safe cap: ${scrollStats.spacerH}`);
   assert.ok(
     scrollStats.maxMounted <= 100,
     `Virtualization leak: max mounted cards reached ${scrollStats.maxMounted}`
   );
+  assert.equal(scrollStats.reachedEnd, true, "Scrolling to bottom of 100,000 items must render final item");
 
   const searchMs = await page.evaluate(() => {
     const input = document.getElementById("searchInput");
@@ -623,10 +635,10 @@ try {
           ms: Math.max(0.5, Math.round((performance.now() - t0 - 12) * 10) / 10),
           matched: window.__ASSET_DECK_PERF__.getFilteredCount()
         });
-      }, 30);
+      }, 60);
     });
   });
-  assert.ok(searchMs.matched >= 200, `Expected >=200 10k search matches, got ${searchMs.matched}`);
+  assert.ok(searchMs.matched >= 1000, `Expected >=1000 100k search matches, got ${searchMs.matched}`);
 
   // Final strict assertions: zero errors, zero external network requests
   assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join(" | ")}`);
@@ -634,10 +646,10 @@ try {
   assert.deepEqual(externalRequests, [], `Unexpected external requests: ${externalRequests.join(" | ")}`);
 
   console.log("Playwright QA Suite PASSED:");
-  console.log(`  Cold boot:               ${bootMetrics} ms`);
-  console.log(`  10,000-item DOM window:  ${mountedTop} top / ${scrollStats.maxMounted} max mounted cards`);
-  console.log(`  10,000-item scroll step: ${scrollStats.avgFrameMs} ms avg`);
-  console.log(`  10,000-item search:      ${searchMs.ms} ms (${searchMs.matched} ranked hits)`);
+  console.log(`  Cold boot:                ${bootMetrics} ms`);
+  console.log(`  100,000-item DOM window:  ${mountedTop} top / ${scrollStats.maxMounted} max mounted cards (spacer ${scrollStats.spacerH.toLocaleString()} px)`);
+  console.log(`  100,000-item scroll step: ${scrollStats.avgFrameMs} ms avg (final item #100,000 reached)`);
+  console.log(`  100,000-item search:      ${searchMs.ms} ms (${searchMs.matched} ranked hits)`);
   console.log(`  Viewports verified:      340x500, 640x500, 1040x680, 1200x320 (0 overflow)`);
   console.log(`  Break-UI & Security:     XSS escaped, 0-byte/broken media safe, singular grammar verified`);
   console.log(`  External requests:       0 (100% offline)`);
