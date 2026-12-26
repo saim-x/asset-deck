@@ -503,6 +503,7 @@ try {
   // Test Settings Modal across all 4 tabs
   await page.click("#settingsBtn");
   await page.waitForSelector("#settingsOverlay:not([hidden])");
+  await page.waitForTimeout(240);
   await assertNoHorizontalOverflow(page, "settings-storage");
   if (WRITE_SCREENSHOTS) {
     await clearToasts(page);
