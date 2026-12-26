@@ -312,9 +312,16 @@ export function saveIndexCache(
       video: fm.video,
       image: fm.image
     }));
+    const cleanItems = items.map((it) => {
+      if (!it.peaks && !it.cachedThumb) return it;
+      const copy = { ...it };
+      delete copy.peaks;
+      delete copy.cachedThumb;
+      return copy;
+    });
     nb.fs.writeFileSync(
       paths.cachePath,
-      JSON.stringify({ folders, folderMeta: cleanMeta, items }),
+      JSON.stringify({ folders, folderMeta: cleanMeta, items: cleanItems }),
       "utf8"
     );
   } catch {
@@ -330,7 +337,8 @@ export function loadIndexCache(
   const nb = nbOverride !== undefined ? nbOverride : getNodeBridge();
   if (!nb || !paths || !nb.fs.existsSync(paths.cachePath)) return null;
   try {
-    const data = JSON.parse(nb.fs.readFileSync(paths.cachePath, "utf8")) as {
+    const rawText = nb.fs.readFileSync(paths.cachePath, "utf8");
+    const data = JSON.parse(rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText) as {
       folders?: unknown;
       folderMeta?: unknown;
       items?: unknown;
