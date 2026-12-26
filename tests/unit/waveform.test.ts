@@ -87,7 +87,8 @@ test("extractPeaksFromAudioBuffer averages stereo channels accurately without bu
   const peaks = extractPeaksFromAudioBuffer(fakeBuf, 32);
   assert.equal(peaks.length, 32);
   assert.equal(peaks[16], 255);
-  assert.ok(peaks[4]! >= 120 && peaks[4]! <= 135); // half amplitude of stereo full-scale
+  // Half amplitude (0.4 vs 0.8) with perceptual 0.82 power curve -> ~144
+  assert.ok(peaks[4]! >= 140 && peaks[4]! <= 148);
   assert.equal(peaks[0], 0);
 });
 
