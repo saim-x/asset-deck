@@ -162,7 +162,7 @@ export class HoverVideoController {
     vid.className = "hover-video";
     vid.src = toFileUrl(item.path);
     vid.playsInline = true;
-    vid.preload = "auto";
+    vid.preload = opts.mode === "loop" ? "auto" : "metadata";
 
     if (opts.mode === "loop") {
       vid.loop = true;
