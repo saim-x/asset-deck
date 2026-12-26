@@ -12,6 +12,7 @@ export interface StoragePaths {
   mediaCacheDir: string;
   thumbsDir: string;
   waveformsDir: string;
+  proxiesDir: string;
   rendersDir: string;
 }
 
@@ -197,6 +198,7 @@ export function buildStoragePaths(nb: NodeBridge, pointerPath: string, dataDir: 
     mediaCacheDir,
     thumbsDir: nb.path.join(mediaCacheDir, "thumbs"),
     waveformsDir: nb.path.join(mediaCacheDir, "waveforms"),
+    proxiesDir: nb.path.join(mediaCacheDir, "proxies"),
     rendersDir: nb.path.join(dataDir, "renders")
   };
 }
