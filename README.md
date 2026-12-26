@@ -1,8 +1,11 @@
 <p align="center">
-  <img src="docs/branding/hero-banner.png" alt="Asset Deck — Local asset browser and audition deck for Adobe Premiere Pro" />
+  <a href="https://assetdeck.vercel.app">
+    <img src="docs/branding/hero-banner.png" alt="Asset Deck — Local asset browser and audition deck for Adobe Premiere Pro" />
+  </a>
 </p>
 
 <p align="center">
+  <a href="https://assetdeck.vercel.app">Website</a> ·
   <a href="#install">Install</a> ·
   <a href="#preview-and-timeline">Features</a> ·
   <a href="#shortcuts">Shortcuts</a> ·
@@ -174,6 +177,7 @@ src/client/core/        Directory indexing, search, media storage, Web Audio
 src/client/state/       Storage pointer and schema migration
 src/client/ui/          Virtual list, scrub controller, dock, command palette
 installers/             Windows (.bat/.ps1) and macOS (.sh) installers
+website/                Static landing page deployed at assetdeck.vercel.app
 tests/                  Node unit suite and Playwright E2E harness
 ```
 
@@ -186,5 +190,5 @@ tests/                  Node unit suite and Playwright E2E harness
     <img src="assets/branding/wordmark-light.png" width="144" alt="Asset Deck" />
   </picture>
   <br />
-  <sub>Released under the <a href="LICENSE">MIT License</a>.</sub>
+  <sub><a href="https://assetdeck.vercel.app">assetdeck.vercel.app</a> · Released under the <a href="LICENSE">MIT License</a>.</sub>
 </p>
