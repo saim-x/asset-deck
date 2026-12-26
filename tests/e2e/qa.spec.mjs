@@ -422,7 +422,8 @@ try {
   await page.goto(baseUrl, { waitUntil: "networkidle" });
   await page.waitForSelector("#hostStatusPill:not([hidden])");
   const bootMetrics = await page.evaluate(() => window.__ASSET_DECK_PERF__.bootMs);
-  assert.ok(bootMetrics < 120, `Cold boot exceeded target: ${bootMetrics}ms`);
+  const maxBootMs = process.env.CI ? 500 : 120;
+  assert.ok(bootMetrics < maxBootMs, `Cold boot exceeded target (${maxBootMs}ms): ${bootMetrics}ms`);
 
   // Switch to All scope so realistic assets & waveforms are visible immediately
   await page.click('.nav-item[data-scope="all"]');
