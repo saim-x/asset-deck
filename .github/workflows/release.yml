@@ -43,7 +43,21 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: Asset Deck ${{ github.ref_name }}
           generate_release_notes: true
+          body: |
+            Local-first, offline asset browser and audio audition deck for **Adobe Premiere Pro (2022–2026+)**.
+
+            ### Quick Install
+            - **Windows**: Download `asset-deck-${{ github.ref_name }}-windows.zip`, extract, and double-click `install.bat` (or run `powershell -ExecutionPolicy Bypass -File install.ps1`).
+            - **macOS**: Download `asset-deck-${{ github.ref_name }}-macos.zip`, extract, and run `chmod +x install.sh && ./install.sh`.
+            - **ZXP**: Download `asset-deck-${{ github.ref_name }}.zxp` and drop it into ZXPInstaller / Anastasiy Extension Manager (with CEP `PlayerDebugMode` enabled).
+
+            Then restart Premiere Pro and open **Window → Extensions → Asset Deck**.
+
+            - Website & Live Demo: https://assetdeck.vercel.app
+            - Full Changelog: [`CHANGELOG.md`](https://github.com/saim-x/asset-deck/blob/main/CHANGELOG.md)
+            - Verify downloads against `SHA256SUMS.txt` attached below.
           files: |
             release/*.zxp
             release/*.zip
