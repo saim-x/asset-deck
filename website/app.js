@@ -1,8 +1,10 @@
 (() => {
+  const RELEASE_BASE = "https://github.com/saim-x/asset-deck/releases/latest/download";
   const PLATFORMS = {
     windows: {
       heroLabel: "Download for Windows",
       btnLabel: "Download Windows v1.0.0",
+      href: `${RELEASE_BASE}/asset-deck-v1.0.0-windows.zip`,
       step1Title: "Download",
       step1Html: "<code>asset-deck-v1.0.0-windows.zip</code>",
       step2Title: "Run installer",
@@ -14,6 +16,7 @@
     macos: {
       heroLabel: "Download for macOS",
       btnLabel: "Download macOS v1.0.0",
+      href: `${RELEASE_BASE}/asset-deck-v1.0.0-macos.zip`,
       step1Title: "Download",
       step1Html: "<code>asset-deck-v1.0.0-macos.zip</code>",
       step2Title: "Run installer",
@@ -25,6 +28,7 @@
     zxp: {
       heroLabel: "Download ZXP",
       btnLabel: "Download .zxp v1.0.0",
+      href: `${RELEASE_BASE}/asset-deck-v1.0.0.zxp`,
       step1Title: "Download",
       step1Html: "<code>asset-deck-v1.0.0.zxp</code>",
       step2Title: "Drop into ZXPInstaller",
@@ -377,7 +381,10 @@
     if (step3Title) step3Title.textContent = spec.step3Title;
     if (step3Body) step3Body.innerHTML = spec.step3Html;
     if (installCmd) installCmd.textContent = spec.cmd;
-    if (releaseDownloadBtn) releaseDownloadBtn.textContent = spec.btnLabel;
+    if (releaseDownloadBtn) {
+      releaseDownloadBtn.textContent = spec.btnLabel;
+      releaseDownloadBtn.href = spec.href;
+    }
     if (updateHero && heroDownloadBtn && (osKey === "windows" || osKey === "macos")) {
       heroDownloadBtn.textContent = spec.heroLabel;
     }
