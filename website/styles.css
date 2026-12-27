@@ -112,7 +112,7 @@ kbd {
 
 .skip-link {
   position: fixed;
-  top: 12px;
+  top: -64px;
   left: 16px;
   z-index: 100;
   padding: 10px 16px;
@@ -121,12 +121,15 @@ kbd {
   color: #ffffff;
   font-size: 14px;
   font-weight: 500;
-  transform: translateY(-160%);
-  transition: transform 160ms var(--ease-out);
+  opacity: 0;
+  pointer-events: none;
+  transition: top 160ms var(--ease-out), opacity 160ms ease;
 }
 
 .skip-link:focus {
-  transform: translateY(0);
+  top: 12px;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .wrap {
@@ -340,7 +343,7 @@ kbd {
 }
 
 .hero-copy {
-  max-width: 680px;
+  max-width: 860px;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -348,10 +351,11 @@ kbd {
 }
 
 .hero-copy h1 {
-  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-size: clamp(2.35rem, 4.4vw, 3.6rem);
   font-weight: 600;
-  line-height: 1.04;
+  line-height: 1.06;
   letter-spacing: -0.036em;
+  text-wrap: balance;
   color: var(--ink-1);
 }
 
@@ -740,6 +744,7 @@ kbd {
   width: 100%;
   height: auto;
   border-radius: 16px;
+  background: var(--deck-bg);
   box-shadow: var(--shadow-visual), 0 0 0 1px var(--hairline);
 }
 
