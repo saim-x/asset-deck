@@ -6,28 +6,75 @@
   <title>Asset Deck — Local asset browser for Adobe Premiere Pro</title>
   <meta
     name="description"
-    content="Free, open-source, offline asset browser and audition deck inside Adobe Premiere Pro. Local SFX, music, overlays, and raw footage — straight to your timeline."
+    content="Free, open-source, offline asset browser and audio audition deck for Adobe Premiere Pro. Scrub local video, audition SFX with real-time pitch and reverse, and drop straight to your timeline."
   />
+  <meta
+    name="keywords"
+    content="Adobe Premiere Pro extension, Premiere Pro asset browser, free Premiere Pro plugin, local SFX browser, audio audition deck, Premiere Pro CEP extension, Mister Horse alternative, offline video editing tool"
+  />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="theme-color" content="#eef2f6" />
   <link rel="canonical" href="https://assetdeck.vercel.app/" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Asset Deck" />
+  <meta property="og:locale" content="en_US" />
   <meta property="og:url" content="https://assetdeck.vercel.app/" />
-  <meta property="og:title" content="Asset Deck — Local asset browser for Adobe Premiere Pro" />
+  <meta property="og:title" content="Asset Deck — Free Local Asset Browser for Adobe Premiere Pro" />
   <meta
     property="og:description"
-    content="Free, offline Premiere Pro extension for sound effects, music, overlays, and raw footage. Audition on hover, bake pitch/reverse WAVs, scale to 100,000+ clips."
+    content="Free, open-source, offline Premiere Pro extension for sound effects, music, overlays, and raw footage. Audition on hover, bake pitch/reverse WAVs, scale to 100,000+ clips."
   />
   <meta property="og:image" content="https://assetdeck.vercel.app/assets/og-card.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Asset Deck extension inside Adobe Premiere Pro showing local audio waveforms and library folders" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Asset Deck — Local asset browser for Adobe Premiere Pro" />
+  <meta name="twitter:title" content="Asset Deck — Free Local Asset Browser for Adobe Premiere Pro" />
   <meta
     name="twitter:description"
     content="Local assets, straight to your Premiere Pro timeline. Free, offline, open source."
   />
   <meta name="twitter:image" content="https://assetdeck.vercel.app/assets/og-card.jpg" />
+  <meta name="twitter:image:alt" content="Asset Deck extension inside Adobe Premiere Pro" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
   <link rel="preload" as="image" href="/assets/hero-alpine.webp" fetchpriority="high" />
   <link rel="stylesheet" href="/styles.css" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Asset Deck",
+      "applicationCategory": "MultimediaApplication",
+      "applicationSubCategory": "Adobe Premiere Pro Extension",
+      "operatingSystem": "Windows, macOS",
+      "softwareVersion": "1.0.0",
+      "softwareRequirements": "Adobe Premiere Pro 2022–2026+",
+      "url": "https://assetdeck.vercel.app/",
+      "downloadUrl": "https://github.com/saim-x/asset-deck/releases/latest",
+      "releaseNotes": "https://github.com/saim-x/asset-deck/blob/main/CHANGELOG.md",
+      "codeRepository": "https://github.com/saim-x/asset-deck",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "description": "Free, open-source, offline asset browser and audio audition deck for Adobe Premiere Pro. Supports 100,000+ local clips, instant hover video scrubbing, HiDPI waveforms, real-time pitch and reverse WAV baking, and one-click timeline insertion.",
+      "image": "https://assetdeck.vercel.app/assets/og-card.jpg",
+      "screenshot": "https://assetdeck.vercel.app/assets/ui/hero-compact.webp",
+      "featureList": [
+        "100% offline local library browser inside Adobe Premiere Pro",
+        "Windowed virtual scroll supporting 100,000+ assets",
+        "Hover video scrubbing and HiDPI audio waveforms",
+        "Real-time Web Audio pitch, reverse, and In/Out WAV baking",
+        "Overwrite and Ripple timeline insertion with safe track targeting",
+        "Universal format support including MP4, MOV, WMV, AVI, MXF, WAV, MP3, PSD"
+      ]
+    }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -357,7 +404,7 @@
           <a
             class="btn-pill btn-pill-dark"
             id="releaseDownloadBtn"
-            href="https://github.com/saim-x/asset-deck/releases/latest"
+            href="https://github.com/saim-x/asset-deck/releases/latest/download/asset-deck-v1.0.0-windows.zip"
             target="_blank"
             rel="noopener noreferrer"
           >Download Windows v1.0.0</a>
